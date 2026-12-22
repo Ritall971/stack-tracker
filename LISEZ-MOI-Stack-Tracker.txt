@@ -1,0 +1,17 @@
+STACK TRACKER · Installation du vrai mode partagé
+
+1) Crée un projet gratuit sur https://supabase.com/ et attends qu'il soit prêt.
+2) Dans Supabase > SQL Editor > New query, colle le contenu de stack_tracker_supabase.sql puis clique Run.
+3) Dans Supabase > Project Settings > API, récupère Project URL et la clé publishable (ou anon legacy). N'utilise JAMAIS service_role.
+4) Ouvre stack_tracker_valorant.html dans un navigateur. Clique Configurer et colle URL + clé.
+5) Crée ton compte avec ton email. Le premier joueur crée un groupe. Les autres créent leur compte puis rejoignent avec le code d'invitation.
+6) Chaque membre complète son profil. Ajoutez les matchs et les stats individuelles. Les données sont partagées dans la ligue.
+
+Notes :
+- Si tu avais déjà exécuté une ancienne version du fichier SQL, relance la nouvelle : elle remplace les règles d'accès sans effacer les données.
+- Pour enregistrer un match, coche les joueurs présents : seuls ceux-là reçoivent des stats.
+- Sans configuration Supabase, la page fonctionne en mode démo local avec des exemples enregistrés dans le navigateur.
+- Le mode partagé utilise Supabase Auth, Postgres, Row Level Security et Realtime.
+- Les stats sont saisies manuellement. Ce n'est pas une intégration Riot officielle et aucune donnée Riot n'est récupérée automatiquement.
+- Pour publier le site sur Internet, héberge le fichier HTML sur un hébergeur statique (Netlify, Vercel, GitHub Pages...). Le fichier SQL ne doit pas être publié comme page web.
+- Active la confirmation d'email dans Supabase si tu souhaites imposer la validation des adresses.
