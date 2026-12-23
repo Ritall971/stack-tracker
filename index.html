@@ -31,7 +31,7 @@ ul{list-style:none}
 /* Structure */
 .shell{max-width:1160px;margin:auto;padding:0 28px 64px}
 .top{display:flex;align-items:center;gap:28px;padding:20px 0}
-.brand{font-weight:900;font-style:italic;font-stretch:75%;font-size:28px;line-height:1;text-transform:uppercase}
+.brand{white-space:nowrap;font-weight:900;font-style:italic;font-stretch:75%;font-size:28px;line-height:1;text-transform:uppercase}
 .league{display:block;font-weight:400;font-style:normal;font-stretch:100%;font-size:14px;color:var(--soft);margin-top:4px;text-transform:none}
 .nav{display:flex;gap:4px}
 .nav button{padding:10px 16px;color:var(--soft);font-weight:700;font-size:17px;position:relative;transition:color .15s}
@@ -206,6 +206,10 @@ input:focus,select:focus{border-color:var(--bone);outline:0}
 /* Mouvement */
 :root{interpolate-size:allow-keywords}
 .btn{transition:transform .12s,background .15s}
+.btn.danger{background:var(--loss)}
+.btn.danger:hover{background:#ff8292}
+.manage{display:flex;gap:22px;padding-top:16px}
+.manage .danger{color:var(--loss)}
 .btn:active{transform:translateY(2px) scale(.97)}
 .slot::before{transition:transform .45s var(--snap),opacity .3s}
 .slot:hover::before{transform:translate(-14%,-54%) scale(1.08);opacity:.55}
@@ -314,7 +318,7 @@ tbody tr:hover{background:#ffffff0d}
     </div>
     <h3 class="present">Qui jouait ?</h3>
     <div id="statRows"></div>
-    <div class="actions"><button type="button" class="btn quiet" data-close>Fermer</button><button class="btn" type="submit">Enregistrer le match</button></div>
+    <div class="actions"><button type="button" class="btn quiet" data-close id="matchClose">Fermer</button><button class="btn" type="submit" id="matchSave">Enregistrer le match</button></div>
   </form>
 </div></div>
 <div class="back hidden" id="modalBack"><div class="box" role="dialog" aria-modal="true" id="modalContent"></div></div>
@@ -355,7 +359,7 @@ function openLayer(id){if(!$('app').inert)lastFocus=document.activeElement;$('ap
 function closeLayers(){['matchBack','modalBack'].forEach(id=>$(id).classList.add('hidden'));$('app').inert=false;document.body.style.overflow='';lastFocus?.focus?.({preventScroll:true});playLineup()}
 function modal(html){$('modalContent').innerHTML=html;$('modalContent').setAttribute('aria-label',$('modalContent').querySelector('h2')?.textContent||'');openLayer('modalBack')}
 const closeModal=closeLayers;
-document.addEventListener('click',e=>{if(e.target.closest('[data-close]')||e.target.classList.contains('back'))closeLayers();else if(e.target.closest('[data-add]'))openMatchForm()});
+document.addEventListener('click',e=>{if(e.target.closest('[data-close]')||e.target.classList.contains('back'))closeLayers();else if(e.target.closest('[data-add]'))openMatchForm();else if(e.target.closest('[data-edit-match]'))editMatch(e.target.closest('[data-edit-match]').dataset.editMatch);else if(e.target.closest('[data-delete-match]'))askDeleteMatch(e.target.closest('[data-delete-match]').dataset.deleteMatch)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLayers()});
 
 /* Données */
@@ -373,6 +377,9 @@ const who=(id,name)=>`<span class="who" style="--c:${color(id)}"><i class="swatc
 const face=p=>p.avatar_url?`<img src="${esc(p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:'';
 const nameOf=s=>players.find(p=>p.id===s.player_id)?.riot_name||s.player||'Ancien joueur';
 function board(m){let s=[...(m.stats||[])].sort((a,b)=>b.acs-a.acs);return s.length?`<div class="scroll"><table><thead><tr><th scope="col">Joueur</th><th scope="col" class="opt">Agent</th><th scope="col">K / D / A</th><th scope="col">ACS</th></tr></thead><tbody>${s.map(x=>`<tr><td>${who(x.player_id,nameOf(x))}</td><td class="opt">${esc(x.agent||'')}</td><td class="num">${Number(x.kills)} / ${Number(x.deaths)} / ${Number(x.assists)}</td><td class="num">${fr(x.acs)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="soft">Aucune stat enregistrée pour ce match.</p>'}
+// Même règle que dans la base : seul l'auteur d'un match peut le corriger.
+const canManage=m=>mode==='demo'||!!user&&m.created_by===user.id;
+const manage=m=>canManage(m)?`<div class="manage"><button class="link" data-edit-match="${esc(m.id)}">Modifier</button><button class="link danger" data-delete-match="${esc(m.id)}">Supprimer</button></div>`:'';
 const verdict=m=>`<span class="verdict ${m.won?'':'l'}">${m.won?'Victoire':'Défaite'}</span>`;
 const caption=m=>`<strong>${esc(m.map)}</strong><small>${esc(day(m.played_at))}${m.note?`, ${esc(m.note)}`:''}</small>`;
 const emptyMatches='<div class="empty"><strong>Aucun match pour l\'instant</strong>Ajoute votre première partie pour lancer le classement.</div>';
@@ -386,12 +393,12 @@ function render(){
   $('lineup').innerHTML=active.length?`<div class="lineup">${active.map((p,i)=>`<button class="slot" data-mono="${esc((p.riot_name||'?').slice(0,1).toUpperCase())}" data-duel="${esc(p.id)}" data-acs="${Math.round(p.acs)}" style="--c:${color(p.id)};--h:${mvp.acs?Math.round(p.acs/mvp.acs*100):100}%;--i:${i}" aria-label="${esc(p.riot_name)}, ${fr(p.acs)} d'ACS moyen. Ouvrir le duel.">${i?'':'<span class="crown">MVP</span>'}${i?'':face(p)}<span class="name">${esc(p.riot_name)}</span><span class="rank">${esc(p.rank||'Non classé')}</span><span class="acs num">${fr(p.acs)}</span><span class="unit">ACS</span></button>`).join('')}</div>`:emptyMatches;
   if(bench.length&&active.length)$('lineup').innerHTML+=`<p class="bench">Pas encore joué : ${bench.map(p=>esc(p.riot_name)).join(', ')}</p>`;
   const last=matches[0];
-  $('lastMatch').innerHTML=last?`<div class="result">${verdict(last)}<div>${caption(last)}</div></div>${board(last)}`:'<p class="soft">Elle s\'affichera ici.</p>';
+  $('lastMatch').innerHTML=last?`<div class="result">${verdict(last)}<div>${caption(last)}</div></div>${board(last)}${manage(last)}`:'<p class="soft">Elle s\'affichera ici.</p>';
   const top=k=>[...active].sort((a,b)=>b[k]-a[k])[0];
   $('facts').innerHTML=active.length?[['Meilleur K/D',top('kd'),p=>fr(p.kd,2)],['Vise le mieux la tête',top('hs'),p=>fr(p.hs)+' %'],['Roi du clutch',top('clutches'),p=>p.clutches],['Meurt le plus par partie',top('deathsAvg'),p=>fr(p.deathsAvg,1)]].filter(([l,p])=>l!=='Roi du clutch'||p.clutches).map(([label,p,val])=>`<div class="fact"><div><small>${label}</small>${who(p.id,p.riot_name)}</div><b class="num">${val(p)}</b></div>`).join(''):'<p class="soft">Les dossiers arrivent après votre premier match.</p>';
   $('ranking').innerHTML=ranked.map(p=>{let v=x=>p.matches?x:'–';return `<tr><td>${who(p.id,p.riot_name)}</td><td class="num">${v(fr(p.acs))}</td><td class="num">${v(fr(p.kd,2))}</td><td class="num">${v(fr(p.win)+' %')}</td><td class="num opt">${v(fr(p.hs)+' %')}</td><td class="num opt">${p.matches}</td></tr>`}).join('')||'<tr><td colspan="6" class="soft">Aucun joueur dans la ligue.</td></tr>';
   drawForm();
-  $('history').innerHTML=matches.map(m=>`<details class="match" data-id="${esc(m.id)}" ${openMatches.has(String(m.id))?'open':''}><summary>${verdict(m)}<div>${caption(m)}</div></summary><div class="board">${board(m)}</div></details>`).join('')||emptyMatches;
+  $('history').innerHTML=matches.map(m=>`<details class="match" data-id="${esc(m.id)}" ${openMatches.has(String(m.id))?'open':''}><summary>${verdict(m)}<div>${caption(m)}</div></summary><div class="board">${board(m)}${manage(m)}</div></details>`).join('')||emptyMatches;
   $('history').querySelectorAll('details').forEach(d=>d.ontoggle=()=>openMatches[d.open?'add':'delete'](d.dataset.id));
   $('cards').innerHTML=players.map(p=>ranked.find(r=>r.id===p.id)).map(p=>`<article class="card" style="--c:${color(p.id)}"><div class="id">${face(p)||`<span class="mono">${esc((p.riot_name||'?').slice(0,2))}</span>`}<div><h3>${esc(p.riot_name)}</h3><span class="soft">${esc(p.role||'Flex')}</span></div></div><dl><div><dt>Rang</dt><dd>${esc(p.rank||'Non classé')}</dd></div><div><dt>Parties</dt><dd>${p.matches}</dd></div></dl>${mode==='demo'||p.id===user?.id?`<button class="link" data-edit="${esc(p.id)}">Modifier le profil</button>`:''}</article>`).join('')||'<div class="empty"><strong>Aucun joueur</strong>Crée ou rejoins une ligue pour voir ta bande ici.</div>';
   fillPickers();renderStatRows();compare();playLineup();
@@ -475,30 +482,70 @@ function renderStatRows(reset=false){
 }
 $('statRows').onchange=e=>{if(e.target.dataset.stat==='present')toggleRow(e.target)};
 function toggleRow(box){let s=box.closest('.row').querySelector('.stats');s.classList.toggle('hidden',!box.checked);s.querySelectorAll('input').forEach(i=>i.disabled=!box.checked)}
-function openMatchForm(){if(mode==='cloud'&&!user)return $('accountBtn').click();if(mode==='cloud'&&!currentGroup)return chooseGroup();openLayer('matchBack')}
+const today=()=>{let d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const field=(id,k)=>[...$('statRows').querySelectorAll(`[data-stat="${k}"]`)].find(i=>i.dataset.player===id);
+let editing=null,draft=null; // editing : match en cours de correction ; draft : nouveau match laissé en plan
+function readForm(){return {won:new FormData($('matchForm')).get('won')==='true',map:$('map').value,played_at:$('playedAt').value,note:$('matchNote').value,stats:players.filter(p=>field(p.id,'present')?.checked).map(p=>Object.fromEntries([['player_id',p.id],['agent',field(p.id,'agent').value],...STAT_FIELDS.map(([k])=>[k,field(p.id,k).value])]))}}
+function fillForm(m){
+  $('matchForm').querySelector(`[name=won][value=${m.won}]`).checked=true;
+  if(![...$('map').options].some(o=>o.value===m.map))$('map').add(new Option(m.map));
+  $('map').value=m.map;$('playedAt').value=m.played_at;$('matchNote').value=m.note||'';renderStatRows(true);
+  (m.stats||[]).forEach(s=>{let box=field(s.player_id,'present');if(!box)return;box.checked=true;toggleRow(box);['agent',...STAT_FIELDS.map(f=>f[0])].forEach(k=>field(s.player_id,k).value=s[k]??'')});
+}
+function setEditing(id){editing=id;$('matchTitle').textContent=id?'Modifier le match':'Ajouter un match';$('matchSave').textContent=id?'Enregistrer les modifications':'Enregistrer le match';$('matchClose').textContent=id?'Annuler':'Fermer'}
+function openMatchForm(){
+  if(mode==='cloud'&&!user)return $('accountBtn').click();if(mode==='cloud'&&!currentGroup)return chooseGroup();
+  if(editing){setEditing(null);fillForm(draft||{won:true,map:'Ascent',played_at:today()})}
+  openLayer('matchBack');
+}
+const findMatch=id=>matches.find(m=>String(m.id)===id);
+function editMatch(id){let m=findMatch(id);if(!m||!canManage(m))return;if(!editing)draft=readForm();setEditing(id);fillForm(m);openLayer('matchBack')}
+const refused='Seul le joueur qui a ajouté ce match peut le changer.';
+async function saveCloudMatch(info,stats){
+  if(!editing){
+    let {data,error}=await sb.from('matches').insert({...info,group_id:currentGroup.id,created_by:user.id}).select().single();if(error)return error.message;
+    let res=await sb.from('match_stats').insert(stats.map(s=>({...s,match_id:data.id})));
+    if(res.error){await sb.from('matches').delete().eq('id',data.id);return res.error.message}
+    return;
+  }
+  let {data,error}=await sb.from('matches').update(info).eq('id',editing).select();if(error)return error.message;if(!data?.length)return refused;
+  let up=await sb.from('match_stats').upsert(stats.map(s=>({...s,match_id:editing})),{onConflict:'match_id,player_id'});if(up.error)return up.error.message;
+  // Ne retire que les joueurs décochés : les stats d'un ancien membre, absent du formulaire, sont gardées.
+  let absent=players.map(p=>p.id).filter(id=>!stats.some(s=>s.player_id===id));
+  if(absent.length){let del=await sb.from('match_stats').delete().eq('match_id',editing).in('player_id',absent);if(del.error)return del.error.message}
+}
+function saveDemoMatch(info,stats){
+  stats=stats.map(s=>({...s,player:players.find(p=>p.id===s.player_id)?.riot_name}));
+  if(editing){let m=findMatch(editing);if(m)Object.assign(m,info,{stats})}else matches.unshift({...info,id:'m'+Date.now(),stats});
+  matches.sort((a,b)=>b.played_at.localeCompare(a.played_at));saveDemo();render();
+}
 $('matchForm').onsubmit=async e=>{
   e.preventDefault();
-  let get=(id,k)=>[...$('statRows').querySelectorAll(`[data-stat="${k}"]`)].find(i=>i.dataset.player===id);
-  let present=players.filter(p=>get(p.id,'present')?.checked);
-  if(!present.length)return toast('Coche au moins un joueur présent.',true);
-  if(present.length>5)return toast('Une équipe Valorant compte 5 joueurs maximum.',true);
-  let stats=present.map(p=>{let row={player_id:p.id,agent:get(p.id,'agent').value.trim()};STAT_FIELDS.forEach(([k])=>row[k]=Number(get(p.id,k).value||0));return row});
-  let match={group_id:currentGroup?.id,map:$('map').value,won:new FormData(e.target).get('won')==='true',played_at:$('playedAt').value,note:$('matchNote').value.trim(),created_by:user?.id};
-  let btn=e.target.querySelector('[type=submit]');btn.disabled=true;
+  let {stats,...info}=readForm();info.note=info.note.trim();
+  if(!stats.length)return toast('Coche au moins un joueur présent.',true);
+  if(stats.length>5)return toast('Une équipe Valorant compte 5 joueurs maximum.',true);
+  stats=stats.map(s=>({...s,agent:s.agent.trim(),...Object.fromEntries(STAT_FIELDS.map(([k])=>[k,Number(s[k]||0)]))}));
+  let wasEdit=!!editing;$('matchSave').disabled=true;
   try{
-    if(mode==='cloud'){
-      let {data,error}=await sb.from('matches').insert(match).select().single();if(error)return toast(error.message,true);
-      let res=await sb.from('match_stats').insert(stats.map(s=>({...s,match_id:data.id})));
-      if(res.error){await sb.from('matches').delete().eq('id',data.id);return toast(res.error.message,true)}
-      await loadCloud();
-    }else{
-      matches.unshift({...match,id:'m'+Date.now(),stats:stats.map(s=>({...s,player:players.find(p=>p.id===s.player_id)?.riot_name}))});
-      matches.sort((a,b)=>b.played_at.localeCompare(a.played_at));saveDemo();render();
-    }
-  }finally{btn.disabled=false}
-  $('matchNote').value='';renderStatRows(true);closeLayers();setView('home');toast('Match enregistré. GG !');
+    if(mode==='cloud'){let problem=await saveCloudMatch(info,stats);if(problem)return toast(problem,true);await loadCloud()}else saveDemoMatch(info,stats);
+  }finally{$('matchSave').disabled=false}
+  if(wasEdit){setEditing(null);fillForm(draft||{won:true,map:'Ascent',played_at:today()});closeLayers();toast('Match modifié.');return}
+  draft=null;$('matchNote').value='';renderStatRows(true);closeLayers();setView('home');toast('Match enregistré. GG !');
 };
-{let d=new Date();$('playedAt').value=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)}
+function askDeleteMatch(id){
+  let m=findMatch(id);if(!m||!canManage(m))return;
+  modal(`<h2>Supprimer ce match ?</h2><p>${m.won?'Victoire':'Défaite'} sur ${esc(m.map)}, ${esc(day(m.played_at))}. Ses stats seront retirées du classement. C'est définitif.</p><div class="actions"><button class="btn quiet" data-close>Garder le match</button><button class="btn danger" id="confirmDelete">Supprimer le match</button></div>`);
+  $('confirmDelete').onclick=async e=>{
+    e.target.disabled=true;
+    if(mode==='cloud'){let {data,error}=await sb.from('matches').delete().eq('id',m.id).select();if(error||!data?.length){e.target.disabled=false;return toast(error?.message||refused,true)}}
+    closeLayers();openMatches.delete(id);
+    let line=[...$('history').children].find(d=>d.dataset.id===id);
+    if(line&&visible('history')&&!calm()){line.style.overflow='clip';await line.animate([{height:line.offsetHeight+'px',opacity:1},{height:0,opacity:0}],{duration:280,easing:SNAP,fill:'forwards'}).finished}
+    if(mode==='cloud')await loadCloud();else{matches=matches.filter(x=>x.id!==m.id);saveDemo();render()}
+    toast('Match supprimé.');
+  };
+}
+$('playedAt').value=today();
 
 /* Profil */
 function editPlayer(id){
@@ -554,9 +601,11 @@ async function loadCloud(){
   if(pr.error||mr.error)return toast((pr.error||mr.error).message,true);
   players=(pr.data||[]).map(x=>x.profiles).filter(Boolean);matches=(mr.data||[]).map(m=>({...m,stats:m.match_stats||[]}));render();
 }
+let reloadTimer;
+const reloadSoon=()=>{clearTimeout(reloadTimer);reloadTimer=setTimeout(loadCloud,250)};
 function subscribe(){
   if(liveChannel)sb.removeChannel(liveChannel);let filter='group_id=eq.'+currentGroup.id,on={event:'*',schema:'public'};
-  liveChannel=sb.channel('group-'+currentGroup.id).on('postgres_changes',{...on,table:'matches',filter},()=>loadCloud()).on('postgres_changes',{...on,table:'group_members',filter},()=>loadCloud()).on('postgres_changes',{...on,table:'match_stats'},()=>loadCloud()).subscribe();
+  liveChannel=sb.channel('group-'+currentGroup.id).on('postgres_changes',{...on,table:'matches',filter},reloadSoon).on('postgres_changes',{...on,table:'group_members',filter},reloadSoon).on('postgres_changes',{...on,table:'match_stats'},reloadSoon).subscribe();
 }
 $('inviteBtn').onclick=()=>{
   if(!user)return $('accountBtn').click();if(!currentGroup)return chooseGroup();
