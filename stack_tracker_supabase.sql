@@ -63,9 +63,14 @@ alter table public.matches enable row level security;
 alter table public.match_stats enable row level security;
 
 -- Droits d'accès via l'API : uniquement pour les comptes connectés ; les policies ci-dessous filtrent ensuite les lignes.
-grant select, insert, update on public.profiles, public.groups to authenticated;
+revoke all on public.profiles, public.groups, public.group_members, public.matches, public.match_stats from anon, authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, delete on public.groups to authenticated;
+grant update (name) on public.groups to authenticated;
 grant select, insert on public.group_members to authenticated;
-grant select, insert, update, delete on public.matches, public.match_stats to authenticated;
+grant select, insert, delete on public.matches to authenticated;
+grant update (map, won, played_at, note) on public.matches to authenticated;
+grant select, insert, update, delete on public.match_stats to authenticated;
 
 -- Helpers RLS en SECURITY DEFINER pour éviter les récursions entre policies.
 create or replace function public.is_group_member(gid uuid)
@@ -79,6 +84,74 @@ returns boolean language sql stable security definer set search_path=public
 as $$ select exists(select 1 from public.group_members mine join public.group_members theirs on theirs.group_id=mine.group_id where mine.user_id=auth.uid() and theirs.user_id=uid); $$;
 revoke all on function public.shares_group_with(uuid) from public;
 grant execute on function public.shares_group_with(uuid) to authenticated;
+
+create or replace function public.is_group_owner(gid uuid)
+returns boolean language sql stable security definer set search_path=public
+as $$ select exists(select 1 from public.groups g where g.id=gid and g.owner_id=auth.uid()); $$;
+revoke all on function public.is_group_owner(uuid) from public;
+grant execute on function public.is_group_owner(uuid) to authenticated;
+
+-- Un match peut être corrigé par son auteur ou par le capitaine, tant qu'ils sont dans la ligue.
+create or replace function public.can_manage_match(mid uuid)
+returns boolean language sql stable security definer set search_path=public
+as $$ select exists(select 1 from public.matches m where m.id=mid and public.is_group_member(m.group_id) and (m.created_by=auth.uid() or public.is_group_owner(m.group_id))); $$;
+revoke all on function public.can_manage_match(uuid) from public;
+grant execute on function public.can_manage_match(uuid) to authenticated;
+
+create or replace function public.is_match_player(mid uuid, pid uuid)
+returns boolean language sql stable security definer set search_path=public
+as $$ select exists(select 1 from public.matches m join public.group_members gm on gm.group_id=m.group_id where m.id=mid and gm.user_id=pid and public.is_group_member(m.group_id)); $$;
+revoke all on function public.is_match_player(uuid,uuid) from public;
+grant execute on function public.is_match_player(uuid,uuid) to authenticated;
+
+-- Gestion de la ligue. Le capitaine est groups.owner_id.
+create or replace function public.renew_invite_code(gid uuid)
+returns text language plpgsql security definer set search_path=public
+as $$
+declare new_code text;
+begin
+  if not public.is_group_owner(gid) then raise exception 'Seul le capitaine peut changer le code.'; end if;
+  update public.groups set invite_code=upper(substr(replace(gen_random_uuid()::text,'-',''),1,8)) where id=gid returning invite_code into new_code;
+  return new_code;
+end; $$;
+revoke all on function public.renew_invite_code(uuid) from public;
+grant execute on function public.renew_invite_code(uuid) to authenticated;
+
+-- Retirer un joueur change aussi le code, sinon il pourrait revenir aussitôt.
+create or replace function public.remove_member(gid uuid, member uuid)
+returns text language plpgsql security definer set search_path=public
+as $$
+begin
+  if not public.is_group_owner(gid) then raise exception 'Seul le capitaine peut retirer un joueur.'; end if;
+  if member=auth.uid() then raise exception 'Le capitaine ne peut pas se retirer lui-même.'; end if;
+  delete from public.group_members where group_id=gid and user_id=member;
+  if not found then raise exception 'Ce joueur ne fait plus partie de la ligue.'; end if;
+  return public.renew_invite_code(gid);
+end; $$;
+revoke all on function public.remove_member(uuid,uuid) from public;
+grant execute on function public.remove_member(uuid,uuid) to authenticated;
+
+create or replace function public.leave_group(gid uuid)
+returns void language plpgsql security definer set search_path=public
+as $$
+begin
+  if public.is_group_owner(gid) then raise exception 'Nomme un autre capitaine avant de quitter la ligue.'; end if;
+  delete from public.group_members where group_id=gid and user_id=auth.uid();
+end; $$;
+revoke all on function public.leave_group(uuid) from public;
+grant execute on function public.leave_group(uuid) to authenticated;
+
+create or replace function public.transfer_group(gid uuid, new_owner uuid)
+returns void language plpgsql security definer set search_path=public
+as $$
+begin
+  if not public.is_group_owner(gid) then raise exception 'Seul le capitaine peut nommer son successeur.'; end if;
+  if not exists(select 1 from public.group_members where group_id=gid and user_id=new_owner) then raise exception 'Ce joueur ne fait pas partie de la ligue.'; end if;
+  update public.groups set owner_id=new_owner where id=gid;
+  update public.group_members set role=case when user_id=new_owner then 'owner' else 'member' end where group_id=gid;
+end; $$;
+revoke all on function public.transfer_group(uuid,uuid) from public;
+grant execute on function public.transfer_group(uuid,uuid) to authenticated;
 
 create or replace function public.join_group_by_code(invite_code_input text)
 returns public.groups language plpgsql security definer set search_path=public
@@ -111,6 +184,9 @@ create policy "groups create owner" on public.groups for insert to authenticated
 drop policy if exists "groups update owner" on public.groups;
 create policy "groups update owner" on public.groups for update to authenticated using (owner_id=auth.uid()) with check (owner_id=auth.uid());
 
+drop policy if exists "groups delete owner" on public.groups;
+create policy "groups delete owner" on public.groups for delete to authenticated using (owner_id=auth.uid());
+
 -- Membres : chaque membre peut voir la liste du groupe ; ajout du créateur et RPC pour rejoindre.
 drop policy if exists "members read own groups" on public.group_members;
 create policy "members read own groups" on public.group_members for select to authenticated using (public.is_group_member(group_id) or user_id=auth.uid());
@@ -123,20 +199,25 @@ create policy "matches read members" on public.matches for select to authenticat
 drop policy if exists "matches insert members" on public.matches;
 create policy "matches insert members" on public.matches for insert to authenticated with check (created_by=auth.uid() and public.is_group_member(group_id));
 drop policy if exists "matches update creator" on public.matches;
-create policy "matches update creator" on public.matches for update to authenticated using (created_by=auth.uid() and public.is_group_member(group_id)) with check (created_by=auth.uid() and public.is_group_member(group_id));
+drop policy if exists "matches update manager" on public.matches;
+create policy "matches update manager" on public.matches for update to authenticated using (public.can_manage_match(id)) with check (public.is_group_member(group_id));
 drop policy if exists "matches delete creator" on public.matches;
-create policy "matches delete creator" on public.matches for delete to authenticated using (created_by=auth.uid() and public.is_group_member(group_id));
+drop policy if exists "matches delete manager" on public.matches;
+create policy "matches delete manager" on public.matches for delete to authenticated using (public.can_manage_match(id));
 
 drop policy if exists "stats read group members" on public.match_stats;
 create policy "stats read group members" on public.match_stats for select to authenticated using (exists(select 1 from public.matches m where m.id=match_id and public.is_group_member(m.group_id)));
--- Seul le créateur du match peut y ajouter des stats, et uniquement pour des membres de la ligue.
+-- Stats écrites par l'auteur du match ou le capitaine, uniquement pour des membres de la ligue.
 drop policy if exists "stats insert group members" on public.match_stats;
 drop policy if exists "stats insert match creator" on public.match_stats;
-create policy "stats insert match creator" on public.match_stats for insert to authenticated with check (exists(select 1 from public.matches m where m.id=match_id and m.created_by=auth.uid() and public.is_group_member(m.group_id)) and exists(select 1 from public.group_members gm where gm.group_id=(select group_id from public.matches where id=match_id) and gm.user_id=player_id));
+drop policy if exists "stats insert manager" on public.match_stats;
+create policy "stats insert manager" on public.match_stats for insert to authenticated with check (public.can_manage_match(match_id) and public.is_match_player(match_id,player_id));
 drop policy if exists "stats update match creator" on public.match_stats;
-create policy "stats update match creator" on public.match_stats for update to authenticated using (exists(select 1 from public.matches m where m.id=match_id and m.created_by=auth.uid())) with check (exists(select 1 from public.matches m where m.id=match_id and m.created_by=auth.uid()));
+drop policy if exists "stats update manager" on public.match_stats;
+create policy "stats update manager" on public.match_stats for update to authenticated using (public.can_manage_match(match_id)) with check (public.can_manage_match(match_id) and public.is_match_player(match_id,player_id));
 drop policy if exists "stats delete match creator" on public.match_stats;
-create policy "stats delete match creator" on public.match_stats for delete to authenticated using (exists(select 1 from public.matches m where m.id=match_id and m.created_by=auth.uid()));
+drop policy if exists "stats delete manager" on public.match_stats;
+create policy "stats delete manager" on public.match_stats for delete to authenticated using (public.can_manage_match(match_id));
 
 -- Active le flux Realtime pour l'historique et les membres.
 do $$ begin

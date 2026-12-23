@@ -11,8 +11,13 @@ INSTALLATION (à faire une seule fois par l'organisateur de la ligue)
 2) Dans Supabase > SQL Editor > New query, colle le contenu de stack_tracker_supabase.sql puis clique Run.
 3) Dans Supabase > Project Settings > API, récupère Project URL et la clé publishable (ou anon legacy). N'utilise JAMAIS service_role.
 4) Dans index.html, remplace l'URL et la clé publishable de LEAGUE_CONFIG. Si l'URL est vide, un bouton Configurer permet de les saisir dans la page.
-5) Crée ton compte avec ton email. Le premier joueur crée un groupe. Les autres créent leur compte puis rejoignent avec le code d'invitation.
+5) Crée ton compte avec ton email. Le premier joueur crée la ligue et en devient le capitaine. Les autres créent leur compte puis rejoignent avec le code d'invitation.
 6) Chaque membre complète son profil. Ajoutez les matchs et les stats individuelles. Les données sont partagées dans la ligue.
+
+GÉRER LA LIGUE (bouton Ligue)
+- Tout le monde peut copier le code d'invitation. Un joueur peut quitter la ligue : ses stats y restent.
+- Le capitaine peut renommer la ligue, changer le code, retirer un joueur (le code change alors aussi), nommer un autre capitaine et supprimer la ligue.
+- Un match peut être modifié ou supprimé par le joueur qui l'a ajouté et par le capitaine.
 
 Notes :
 - Si tu avais déjà exécuté une ancienne version du fichier SQL, relance la nouvelle : elle remplace les règles d'accès sans effacer les données.

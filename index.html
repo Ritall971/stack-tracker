@@ -40,7 +40,7 @@ ul{list-style:none}
 .nav button:hover{color:var(--bone)}
 .nav button[aria-current=page]{color:var(--bone)}
 .tools{margin-left:auto;display:flex;align-items:center;gap:20px}
-.link{font-weight:600;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:5px;text-decoration-thickness:2px}
+.link{white-space:nowrap;font-weight:600;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:5px;text-decoration-thickness:2px}
 .link:hover{text-decoration-color:var(--bone)}
 .btn{background:var(--mvp);color:var(--deep);font-weight:850;font-style:italic;font-stretch:88%;font-size:18px;padding:13px 26px;min-height:50px;clip-path:var(--cut)}
 .btn:hover{background:#fff}
@@ -210,6 +210,16 @@ input:focus,select:focus{border-color:var(--bone);outline:0}
 .btn.danger:hover{background:#ff8292}
 .manage{display:flex;gap:22px;padding-top:16px}
 .manage .danger{color:var(--loss)}
+
+.box h3{font-size:18px;font-weight:800;margin:28px 0 4px}
+.members{list-style:none;margin:0;padding:0}
+.members li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 18px;min-height:56px;padding:8px 0;border-top:1px solid var(--line)}
+.members .manage{padding:0}
+.members li>span{display:flex;align-items:center;gap:12px;min-width:0;overflow-wrap:anywhere}
+.members small{color:var(--soft);font-size:15px}
+.manage .link{min-height:32px}
+.rename{display:flex;gap:10px;align-items:end}
+.rename .field{flex:1;min-width:0}
 .btn:active{transform:translateY(2px) scale(.97)}
 .slot::before{transition:transform .45s var(--snap),opacity .3s}
 .slot:hover::before{transform:translate(-14%,-54%) scale(1.08);opacity:.55}
@@ -259,7 +269,7 @@ tbody tr:hover{background:#ffffff0d}
     </nav>
     <div class="tools">
       <span class="soft" id="connection" style="font-size:14px"></span>
-      <button class="link" id="inviteBtn">Inviter</button>
+      <button class="link" id="leagueBtn">Ligue</button>
       <button class="link hidden" id="configBtn">Configurer</button>
       <button class="link" id="accountBtn">Connexion</button>
     </div>
@@ -377,8 +387,9 @@ const who=(id,name)=>`<span class="who" style="--c:${color(id)}"><i class="swatc
 const face=p=>p.avatar_url?`<img src="${esc(p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:'';
 const nameOf=s=>players.find(p=>p.id===s.player_id)?.riot_name||s.player||'Ancien joueur';
 function board(m){let s=[...(m.stats||[])].sort((a,b)=>b.acs-a.acs);return s.length?`<div class="scroll"><table><thead><tr><th scope="col">Joueur</th><th scope="col" class="opt">Agent</th><th scope="col">K / D / A</th><th scope="col">ACS</th></tr></thead><tbody>${s.map(x=>`<tr><td>${who(x.player_id,nameOf(x))}</td><td class="opt">${esc(x.agent||'')}</td><td class="num">${Number(x.kills)} / ${Number(x.deaths)} / ${Number(x.assists)}</td><td class="num">${fr(x.acs)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="soft">Aucune stat enregistrée pour ce match.</p>'}
-// Même règle que dans la base : seul l'auteur d'un match peut le corriger.
-const canManage=m=>mode==='demo'||!!user&&m.created_by===user.id;
+// Mêmes règles que dans la base : un match se corrige par son auteur ou par le capitaine.
+const isCaptain=()=>!!user&&currentGroup?.owner_id===user.id;
+const canManage=m=>mode==='demo'||!!user&&(m.created_by===user.id||isCaptain());
 const manage=m=>canManage(m)?`<div class="manage"><button class="link" data-edit-match="${esc(m.id)}">Modifier</button><button class="link danger" data-delete-match="${esc(m.id)}">Supprimer</button></div>`:'';
 const verdict=m=>`<span class="verdict ${m.won?'':'l'}">${m.won?'Victoire':'Défaite'}</span>`;
 const caption=m=>`<strong>${esc(m.map)}</strong><small>${esc(day(m.played_at))}${m.note?`, ${esc(m.note)}`:''}</small>`;
@@ -500,7 +511,7 @@ function openMatchForm(){
 }
 const findMatch=id=>matches.find(m=>String(m.id)===id);
 function editMatch(id){let m=findMatch(id);if(!m||!canManage(m))return;if(!editing)draft=readForm();setEditing(id);fillForm(m);openLayer('matchBack')}
-const refused='Seul le joueur qui a ajouté ce match peut le changer.';
+const refused='Seuls le joueur qui a ajouté ce match et le capitaine peuvent le changer.';
 async function saveCloudMatch(info,stats){
   if(!editing){
     let {data,error}=await sb.from('matches').insert({...info,group_id:currentGroup.id,created_by:user.id}).select().single();if(error)return error.message;
@@ -596,22 +607,67 @@ async function chooseGroup(){
     let m=await sb.from('group_members').insert({group_id:g.id,user_id:user.id,role:'owner'});if(m.error)return toast(m.error.message,true);await enter(g)};
 }
 async function loadCloud(){
-  if(!currentGroup)return;
-  let [pr,mr]=await Promise.all([sb.from('group_members').select('profiles(*)').eq('group_id',currentGroup.id).order('joined_at'),sb.from('matches').select('*,match_stats(*)').eq('group_id',currentGroup.id).order('played_at',{ascending:false}).order('created_at',{ascending:false}).limit(150)]);
-  if(pr.error||mr.error)return toast((pr.error||mr.error).message,true);
-  players=(pr.data||[]).map(x=>x.profiles).filter(Boolean);matches=(mr.data||[]).map(m=>({...m,stats:m.match_stats||[]}));render();
+  let gid=currentGroup?.id;if(!gid)return;
+  let [gr,pr,mr]=await Promise.all([sb.from('groups').select('id,name,invite_code,owner_id').eq('id',gid).maybeSingle(),sb.from('group_members').select('profiles(*)').eq('group_id',gid).order('joined_at'),sb.from('matches').select('*,match_stats(*)').eq('group_id',gid).order('played_at',{ascending:false}).order('created_at',{ascending:false}).limit(150)]);
+  if(currentGroup?.id!==gid)return; // la ligue a été quittée pendant le chargement
+  let error=gr.error||pr.error||mr.error;if(error)return toast(error.message,true);
+  if(!gr.data){toast('Tu ne fais plus partie de cette ligue.',true);return exitLeague()}
+  currentGroup=gr.data;players=(pr.data||[]).map(x=>x.profiles).filter(Boolean);matches=(mr.data||[]).map(m=>({...m,stats:m.match_stats||[]}));render();
+}
+async function exitLeague(){
+  currentGroup=null;if(liveChannel)sb.removeChannel(liveChannel);liveChannel=null;
+  setEditing(null);draft=null;closeLayers();await chooseGroup();
 }
 let reloadTimer;
 const reloadSoon=()=>{clearTimeout(reloadTimer);reloadTimer=setTimeout(loadCloud,250)};
+// Au retour sur l'onglet, rattrape ce que le direct a pu manquer.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentGroup)reloadSoon()});
 function subscribe(){
   if(liveChannel)sb.removeChannel(liveChannel);let filter='group_id=eq.'+currentGroup.id,on={event:'*',schema:'public'};
   liveChannel=sb.channel('group-'+currentGroup.id).on('postgres_changes',{...on,table:'matches',filter},reloadSoon).on('postgres_changes',{...on,table:'group_members',filter},reloadSoon).on('postgres_changes',{...on,table:'match_stats'},reloadSoon).subscribe();
 }
-$('inviteBtn').onclick=()=>{
-  if(!user)return $('accountBtn').click();if(!currentGroup)return chooseGroup();
-  modal(`<h2>Inviter tes potes</h2><p>Ils créent un compte, puis entrent ce code pour rejoindre ${esc(currentGroup.name)}.</p><div class="code">${esc(currentGroup.invite_code)}</div><div class="actions"><button class="btn quiet" data-close>Fermer</button><button class="btn" id="copyInvite">Copier le code</button></div>`);
-  $('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText(currentGroup.invite_code);toast('Code copié.')}catch{toast('Copie impossible. Sélectionne le code à la main.',true)}};
-};
+/* Gestion de la ligue. Les droits sont vérifiés par la base ; ici on ne montre que les actions possibles. */
+$('leagueBtn').onclick=()=>{if(!user)return $('accountBtn').click();if(!currentGroup)return chooseGroup();openLeague()};
+function openLeague(){
+  let g=currentGroup,captain=isCaptain();if(!g)return;
+  let member=p=>`<li><span>${who(p.id,p.riot_name)}${p.id===g.owner_id?' <small>Capitaine</small>':''}</span>${captain&&p.id!==user.id?`<div class="manage"><button class="link" data-captain="${esc(p.id)}" aria-label="Nommer ${esc(p.riot_name)} capitaine">Nommer capitaine</button><button class="link danger" data-kick="${esc(p.id)}" aria-label="Retirer ${esc(p.riot_name)}">Retirer</button></div>`:''}</li>`;
+  modal(`<h2>${esc(g.name)}</h2><p>Tes potes créent un compte, puis entrent ce code pour rejoindre la ligue.</p><div class="code">${esc(g.invite_code)}</div>
+    <div class="actions" style="margin-top:12px">${captain?'<button class="btn quiet" id="renewCode">Changer le code</button>':''}<button class="btn" id="copyInvite">Copier le code</button></div>
+    <h3>${plural(players.length,'joueur')}</h3><ul class="members">${players.map(member).join('')}</ul>
+    ${captain?`<form id="renameForm" class="rename" style="margin-top:24px"><div class="field"><label for="lgName">Nom de la ligue</label><input id="lgName" value="${esc(g.name)}" maxlength="60" required></div><button class="btn quiet">Renommer</button></form>`:''}
+    <div class="manage" style="padding-top:26px">${captain?'<button class="link danger" id="deleteLeague">Supprimer la ligue</button>':'<button class="link danger" id="leaveLeague">Quitter la ligue</button>'}</div>
+    <div class="actions"><button class="btn quiet" data-close>Fermer</button></div>`);
+  $('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText(g.invite_code);toast('Code copié.')}catch{toast('Copie impossible. Sélectionne le code à la main.',true)}};
+  if(!captain){
+    $('leaveLeague').onclick=()=>confirmLeague('Quitter la ligue ?','Tu ne verras plus les matchs ni le classement. Tes stats restent dans la ligue, et il te faudra le code pour revenir.','Quitter la ligue',async()=>{
+      let {error}=await sb.rpc('leave_group',{gid:g.id});if(error)return error.message;await exitLeague();toast('Tu as quitté la ligue.')});
+    return;
+  }
+  $('renewCode').onclick=()=>confirmLeague("Changer le code d'invitation ?","L'ancien code ne marchera plus. Les joueurs déjà dans la ligue y restent.",'Changer le code',async()=>{
+    let {error}=await sb.rpc('renew_invite_code',{gid:g.id});if(error)return error.message;await loadCloud();openLeague();toast('Nouveau code prêt à partager.')});
+  $('renameForm').onsubmit=async e=>{
+    e.preventDefault();let name=$('lgName').value.trim();if(!name)return toast('Donne un nom à ta ligue.',true);
+    let {data,error}=await sb.from('groups').update({name}).eq('id',g.id).select('id');if(error||!data?.length)return toast(error?.message||'Seul le capitaine peut renommer la ligue.',true);
+    await loadCloud();openLeague();toast('Ligue renommée.')};
+  $('modalContent').querySelectorAll('[data-kick]').forEach(b=>b.onclick=()=>{let p=players.find(x=>x.id===b.dataset.kick);if(!p)return;
+    confirmLeague(`Retirer ${p.riot_name} ?`,"Ce joueur n'aura plus accès à la ligue. Ses anciennes stats restent dans les matchs, au nom de « Ancien joueur ». Le code d'invitation change aussi, pour éviter un retour.",'Retirer le joueur',async()=>{
+      let {error}=await sb.rpc('remove_member',{gid:g.id,member:p.id});if(error)return error.message;await loadCloud();openLeague();toast(`${p.riot_name} ne fait plus partie de la ligue.`)})});
+  $('modalContent').querySelectorAll('[data-captain]').forEach(b=>b.onclick=()=>{let p=players.find(x=>x.id===b.dataset.captain);if(!p)return;
+    confirmLeague(`Nommer ${p.riot_name} capitaine ?`,'Tu perds les droits de capitaine : gérer la ligue et corriger les matchs des autres. Seul le nouveau capitaine pourra te les rendre.','Nommer capitaine',async()=>{
+      let {error}=await sb.rpc('transfer_group',{gid:g.id,new_owner:p.id});if(error)return error.message;await loadCloud();openLeague();toast(`${p.riot_name} est capitaine.`)})});
+  $('deleteLeague').onclick=()=>confirmLeague('Supprimer la ligue ?','Tous les matchs et toutes les stats seront effacés pour tout le monde. C\'est définitif.','Supprimer la ligue',async()=>{
+    let {data,error}=await sb.from('groups').delete().eq('id',g.id).select('id');if(error||!data?.length)return error?.message||'Seul le capitaine peut supprimer la ligue.';await exitLeague();toast('Ligue supprimée.')},g.name);
+}
+// run renvoie un message d'erreur, ou rien si tout s'est bien passé. typed : texte à recopier pour les actions sans retour.
+function confirmLeague(title,text,yes,run,typed=''){
+  modal(`<h2>${esc(title)}</h2><p>${esc(text)}</p><form id="leagueConfirm">${typed?`<div class="field"><label for="lcTyped">Écris « ${esc(typed)} » pour confirmer</label><input id="lcTyped" autocomplete="off"></div>`:''}<div class="actions"><button type="button" class="btn quiet" id="leagueBack">Annuler</button><button class="btn danger" id="leagueYes">${esc(yes)}</button></div></form>`);
+  $('leagueBack').onclick=openLeague;
+  $('leagueConfirm').onsubmit=async e=>{
+    e.preventDefault();if(typed&&$('lcTyped').value.trim()!==typed.trim())return toast('Le nom ne correspond pas.',true);
+    let yesBtn=$('leagueYes');yesBtn.disabled=true;
+    try{let problem=await run();if(problem)toast(problem,true)}catch{toast('Connexion impossible. Réessaie.',true)}finally{yesBtn.disabled=false}
+  };
+}
 
 (async()=>{
   let saved=localStorage.getItem('st_config');$('configBtn').classList.toggle('hidden',!!LEAGUE_CONFIG.url);
