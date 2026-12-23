@@ -212,6 +212,7 @@ input:focus,select:focus{border-color:var(--bone);outline:0}
 .link.danger{color:var(--loss)}
 
 .box h3{font-size:18px;font-weight:800;margin:28px 0 4px}
+.plain{border:0;margin:0;padding:0;min-width:0}
 .members{list-style:none;margin:0;padding:0}
 .members li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 18px;min-height:56px;padding:8px 0;border-top:1px solid var(--line)}
 .members .manage{padding:0}
@@ -322,12 +323,13 @@ tbody tr:hover{background:#ffffff0d}
         <label><input type="radio" name="won" value="true" checked><span>Victoire</span></label>
         <label><input type="radio" name="won" value="false"><span>Défaite</span></label>
       </div></fieldset>
-      <div class="field"><label for="map">Map</label><select id="map"><option>Ascent</option><option>Bind</option><option>Haven</option><option>Lotus</option><option>Split</option><option>Sunset</option><option>Corrode</option><option>Abyss</option></select></div>
+      <div class="field"><label for="map">Map</label><select id="map"><option>Abyss</option><option selected>Ascent</option><option>Bind</option><option>Breeze</option><option>Corrode</option><option>Fracture</option><option>Haven</option><option>Icebox</option><option>Lotus</option><option>Pearl</option><option>Split</option><option>Sunset</option></select></div>
       <div class="field"><label for="playedAt">Date</label><input id="playedAt" type="date" required></div>
-      <div class="field"><label for="matchNote">Note (facultatif)</label><input id="matchNote" placeholder="Ranked du soir"></div>
+      <div class="field"><label for="matchNote">Note (facultatif)</label><input id="matchNote" maxlength="200" placeholder="Ranked du soir"></div>
     </div>
-    <div id="statPart"><h3 class="present" id="statTitle">Qui jouait ?</h3>
-    <div id="statRows"></div></div>
+    <fieldset id="statPart" class="plain"><h3 class="present" id="statTitle">Qui jouait ?</h3>
+    <div id="statRows"></div></fieldset>
+    <div class="demo hidden" id="dupNote" role="alert" style="margin:20px 0 0"><p id="dupText" style="margin:0;color:var(--bone)"></p><button type="button" class="link hidden" id="dupJoin" style="margin-top:10px">Ajouter mes stats à ce match</button></div>
     <div class="actions"><button type="button" class="link danger hidden" id="statsRemove" style="margin-right:auto">Retirer mes stats</button><button type="button" class="btn quiet" data-close id="matchClose">Fermer</button><button class="btn" type="submit" id="matchSave">Enregistrer le match</button></div>
   </form>
 </div></div>
@@ -352,6 +354,8 @@ const DEMO_MATCHES=[
   {id:'m2',map:'Lotus',won:false,played_at:'2026-12-20',note:'',stats:[['Nox','Raze',19,18,4,220,25,0],['Ritall','Skye',15,17,12,190,20,0],['Milo','Killjoy',16,13,5,205,24,1],['Kévin','Fade',14,19,8,171,18,0],['Sacha','Omen',11,18,11,142,17,0]]}];
 const COLORS=['#36a3ff','#ff8b2e','#b07aff','#1fdccb','#ff62b0','#8593ff','#eaa6ff','#c3cde6'];
 const STAT_FIELDS=[['kills','Kills',100],['deaths','Morts',100],['assists','Assists',100],['acs','ACS',1000],['headshots','HS %',100],['clutches','Clutchs',30]];
+const REQUIRED_STATS=['kills','deaths','acs']; // vides, ils compteraient comme 0 et fausseraient le classement
+const MVP_MIN=3; // parties à jouer avant de pouvoir être MVP
 
 let players=[],matches=[],mode='demo',sb=null,user=null,currentGroup=null,liveChannel=null,config={};
 const $=id=>document.getElementById(id);
@@ -401,16 +405,19 @@ const caption=m=>`<strong>${esc(m.map)}</strong><small>${esc(day(m.played_at))}$
 const emptyMatches='<div class="empty"><strong>Aucun match pour l\'instant</strong>Ajoute votre première partie pour lancer le classement.</div>';
 
 function render(){
-  const ranked=computed().sort((a,b)=>b.acs-a.acs),active=ranked.filter(p=>p.matches),bench=ranked.filter(p=>!p.matches),mvp=active[0];
+  // Il faut MVP_MIN parties pour être classé en tête, ou moins tant que personne ne les a jouées.
+  const all=computed(),need=Math.min(MVP_MIN,Math.max(1,...all.map(p=>p.matches))),fit=p=>p.matches>=need;
+  const ranked=all.sort((a,b)=>fit(b)-fit(a)||b.acs-a.acs||b.kd-a.kd),rookies=ranked.filter(p=>p.matches&&!fit(p)),active=ranked.filter(p=>p.matches),bench=ranked.filter(p=>!p.matches),mvp=active[0];
   $('demoNote').classList.toggle('hidden',mode!=='demo');
   $('leagueName').textContent=currentGroup?.name||(mode==='demo'?"Ligue d'exemple":'Pas encore de ligue');
   $('headline').textContent=mvp?`${mvp.riot_name} carry le stack`:'Qui va carry le stack ?';
   $('subline').textContent=mvp?`${fr(mvp.acs)} d'ACS en moyenne sur ${plural(mvp.matches,'partie')}.`:'Le premier match décidera.';
-  $('lineup').innerHTML=active.length?`<div class="lineup">${active.map((p,i)=>`<button class="slot" data-mono="${esc((p.riot_name||'?').slice(0,1).toUpperCase())}" data-duel="${esc(p.id)}" data-acs="${Math.round(p.acs)}" style="--c:${color(p.id)};--h:${mvp.acs?Math.round(p.acs/mvp.acs*100):100}%;--i:${i}" aria-label="${esc(p.riot_name)}, ${fr(p.acs)} d'ACS moyen. Ouvrir le duel.">${i?'':'<span class="crown">MVP</span>'}${i?'':face(p)}<span class="name">${esc(p.riot_name)}</span><span class="rank">${esc(p.rank||'Non classé')}</span><span class="acs num">${fr(p.acs)}</span><span class="unit">ACS</span></button>`).join('')}</div>`:emptyMatches;
+  $('lineup').innerHTML=active.length?`<div class="lineup">${active.map((p,i)=>`<button class="slot" data-mono="${esc((p.riot_name||'?').slice(0,1).toUpperCase())}" data-duel="${esc(p.id)}" data-acs="${Math.round(p.acs)}" style="--c:${color(p.id)};--h:${mvp.acs?Math.min(100,Math.round(p.acs/mvp.acs*100)):100}%;--i:${i}" aria-label="${esc(p.riot_name)}, ${fr(p.acs)} d'ACS moyen. Ouvrir le duel.">${i?'':'<span class="crown">MVP</span>'}${i?'':face(p)}<span class="name">${esc(p.riot_name)}</span><span class="rank">${esc(p.rank||'Non classé')}</span><span class="acs num">${fr(p.acs)}</span><span class="unit">ACS</span></button>`).join('')}</div>`:emptyMatches;
+  if(rookies.length)$('lineup').innerHTML+=`<p class="bench">Hors course pour le MVP avant ${need} parties : ${rookies.map(p=>`${esc(p.riot_name)} (${p.matches})`).join(', ')}</p>`;
   if(bench.length&&active.length)$('lineup').innerHTML+=`<p class="bench">Pas encore joué : ${bench.map(p=>esc(p.riot_name)).join(', ')}</p>`;
   const last=matches[0];
   $('lastMatch').innerHTML=last?`<div class="result">${verdict(last)}<div>${caption(last)}</div></div>${board(last)}${manage(last)}`:'<p class="soft">Elle s\'affichera ici.</p>';
-  const top=k=>[...active].sort((a,b)=>b[k]-a[k])[0];
+  const top=k=>active.filter(fit).sort((a,b)=>b[k]-a[k])[0];
   $('facts').innerHTML=active.length?[['Meilleur K/D',top('kd'),p=>fr(p.kd,2)],['Vise le mieux la tête',top('hs'),p=>fr(p.hs)+' %'],['Roi du clutch',top('clutches'),p=>p.clutches],['Meurt le plus par partie',top('deathsAvg'),p=>fr(p.deathsAvg,1)]].filter(([l,p])=>l!=='Roi du clutch'||p.clutches).map(([label,p,val])=>`<div class="fact"><div><small>${label}</small>${who(p.id,p.riot_name)}</div><b class="num">${val(p)}</b></div>`).join(''):'<p class="soft">Les dossiers arrivent après votre premier match.</p>';
   $('ranking').innerHTML=ranked.map(p=>{let v=x=>p.matches?x:'–';return `<tr><td>${who(p.id,p.riot_name)}</td><td class="num">${v(fr(p.acs))}</td><td class="num">${v(fr(p.kd,2))}</td><td class="num">${v(fr(p.win)+' %')}</td><td class="num opt">${v(fr(p.hs)+' %')}</td><td class="num opt">${p.matches}</td></tr>`}).join('')||'<tr><td colspan="6" class="soft">Aucun joueur dans la ligue.</td></tr>';
   drawForm();
@@ -498,7 +505,7 @@ function renderStatRows(reset=false){
   let saved={};if(!reset)$('statRows').querySelectorAll('[data-stat]').forEach(i=>saved[i.dataset.player+'|'+i.dataset.stat]=i.type==='checkbox'?i.checked:i.value);
   $('statTitle').textContent=solo()?'Tes stats':'Qui jouait ?';
   $('statRows').innerHTML=rowPlayers().map(p=>{let id=esc(p.id),name=esc(p.riot_name),on=solo()||!!saved[p.id+'|present'],val=k=>esc(saved[p.id+'|'+k]??'');
-    return `<div class="row" style="--c:${color(p.id)}"><label class="${solo()?'hidden':''}"><input type="checkbox" data-stat="present" data-player="${id}" ${on?'checked':''}><i class="swatch"></i>${name}</label><div class="stats ${on?'':'hidden'}"><label>Agent<input data-stat="agent" data-player="${id}" value="${val('agent')}" placeholder="Jett" aria-label="Agent de ${name}"></label>${STAT_FIELDS.map(([k,label,max])=>`<label>${label}<input type="number" inputmode="decimal" min="0" max="${max}" ${k==='headshots'?'step="0.01"':''} data-stat="${k}" data-player="${id}" value="${val(k)}" placeholder="0" aria-label="${label} de ${name}"></label>`).join('')}</div></div>`}).join('')||'<p class="soft">Aucun joueur dans la ligue.</p>';
+    return `<div class="row" style="--c:${color(p.id)}"><label class="${solo()?'hidden':''}"><input type="checkbox" data-stat="present" data-player="${id}" ${on?'checked':''}><i class="swatch"></i>${name}</label><div class="stats ${on?'':'hidden'}"><label>Agent<input data-stat="agent" maxlength="30" ${on?'':'disabled'} data-player="${id}" value="${val('agent')}" placeholder="Jett" aria-label="Agent de ${name}"></label>${STAT_FIELDS.map(([k,label,max])=>`<label>${label}<input type="number" ${on?'':'disabled'} ${REQUIRED_STATS.includes(k)?'required':''} inputmode="decimal" min="0" max="${max}" ${k==='headshots'?'step="0.01"':''} data-stat="${k}" data-player="${id}" value="${val(k)}" placeholder="${REQUIRED_STATS.includes(k)?'':'0'}" aria-label="${label} de ${name}"></label>`).join('')}</div></div>`}).join('')||'<p class="soft">Aucun joueur dans la ligue.</p>';
 }
 $('statRows').onchange=e=>{if(e.target.dataset.stat==='present')toggleRow(e.target)};
 function toggleRow(box){let s=box.closest('.row').querySelector('.stats');s.classList.toggle('hidden',!box.checked);s.querySelectorAll('input').forEach(i=>i.disabled=!box.checked)}
@@ -517,16 +524,16 @@ function setEditing(id,what='all'){
   $('matchTitle').textContent=mine?'Mes stats':id?'Modifier le match':'Ajouter un match';
   $('matchSave').textContent=mine?'Enregistrer mes stats':id?'Enregistrer les modifications':'Enregistrer le match';
   $('matchClose').textContent=id?'Annuler':'Fermer';
-  $('matchInfo').classList.toggle('hidden',mine);$('statPart').classList.toggle('hidden',what==='info');$('statsRemove').classList.toggle('hidden',!had);
+  $('matchInfo').classList.toggle('hidden',mine);$('statPart').classList.toggle('hidden',what==='info');$('statPart').disabled=what==='info';hideDup();$('statsRemove').classList.toggle('hidden',!had);
 }
 function resetForm(){setEditing(null);fillForm(draft||{won:true,map:'Ascent',played_at:today()})}
 function openMatchForm(){
   if(mode==='cloud'&&!user)return $('accountBtn').click();if(mode==='cloud'&&!currentGroup)return chooseGroup();
   if(editing)resetForm();
-  openLayer('matchBack');
+  $('playedAt').max=today();openLayer('matchBack');
 }
 const findMatch=id=>matches.find(m=>String(m.id)===id);
-function openEdit(m,what){if(!editing)draft=readForm();setEditing(String(m.id),what);fillForm(m);openLayer('matchBack')}
+function openEdit(m,what){if(!editing)draft=readForm();setEditing(String(m.id),what);fillForm(m);$('playedAt').max=today()>m.played_at?today():m.played_at;openLayer('matchBack')}
 function editMatch(id){let m=findMatch(id);if(m&&canManage(m))openEdit(m,solo()?'info':'all')}
 function editMyStats(id){
   let m=findMatch(id);if(!m||!solo()||!user)return;
@@ -534,6 +541,19 @@ function editMyStats(id){
   openEdit(m,'stats');$('statTitle').textContent=`${m.won?'Victoire':'Défaite'} sur ${m.map}, ${day(m.played_at)}`;
 }
 const refused='Seuls le joueur qui a ajouté ce match et le capitaine peuvent le changer.';
+// Même jour et même map : sans doute la même partie, déjà ajoutée par un pote. On prévient une fois, puis on laisse faire.
+let dupSeen='';
+function hideDup(){dupSeen='';$('dupNote').classList.add('hidden');if(!editing)$('matchSave').textContent='Enregistrer le match'}
+$('matchInfo').onchange=hideDup;
+function warnDuplicate(info){
+  let key=info.map+info.played_at,same=matches.find(m=>m.map===info.map&&m.played_at===info.played_at);
+  if(!same||dupSeen===key)return false;
+  let author=players.find(p=>p.id===same.created_by)?.riot_name,mine=solo()&&myStats(same),canJoin=solo()&&!mine&&(same.stats||[]).length<5;
+  $('dupText').textContent=`Un match sur ${same.map} existe déjà à cette date (${same.won?'victoire':'défaite'}${author?`, ajouté par ${author}`:''}).${mine?' Tes stats y sont déjà.':canJoin?" Si c'est la même partie, ajoute-y seulement tes stats.":''}`;
+  $('dupJoin').classList.toggle('hidden',!canJoin);
+  $('dupJoin').onclick=()=>{let typed=readForm().stats[0];editMyStats(String(same.id));if(editing!==String(same.id))return;draft=null;['agent',...STAT_FIELDS.map(f=>f[0])].forEach(k=>field(user.id,k).value=typed?.[k]??'')};
+  $('dupNote').classList.remove('hidden');$('matchSave').textContent="C'est une autre partie";dupSeen=key;$('matchSave').scrollIntoView({block:'end'});return true;
+}
 async function saveCloudMatch(info,stats){
   if(!editing){
     let {data,error}=await sb.from('matches').insert({...info,group_id:currentGroup.id,created_by:user.id}).select().single();if(error)return error.message;
@@ -556,12 +576,13 @@ $('matchForm').onsubmit=async e=>{
   if(part!=='info'&&!stats.length)return toast('Coche au moins un joueur présent.',true);
   if(stats.length>5)return toast('Une équipe Valorant compte 5 joueurs maximum.',true);
   stats=stats.map(s=>({...s,agent:s.agent.trim(),...Object.fromEntries(STAT_FIELDS.map(([k])=>[k,Number(s[k]||0)]))}));
+  if(!editing&&warnDuplicate(info))return;
   let wasEdit=!!editing,done=part==='stats'?'Tes stats sont enregistrées.':'Match modifié.';$('matchSave').disabled=true;
   try{
     if(mode==='cloud'){let problem=await saveCloudMatch(info,stats);if(problem)return toast(problem,true);await loadCloud()}else saveDemoMatch(info,stats);
   }finally{$('matchSave').disabled=false}
   if(wasEdit){resetForm();closeLayers();toast(done);return}
-  draft=null;$('matchNote').value='';renderStatRows(true);closeLayers();setView('home');toast('Match enregistré. GG !');
+  draft=null;hideDup();$('matchNote').value='';renderStatRows(true);closeLayers();setView('home');toast('Match enregistré. GG !');
 };
 $('statsRemove').onclick=async e=>{
   e.target.disabled=true;
@@ -589,7 +610,7 @@ $('playedAt').value=today();
 /* Profil */
 function editPlayer(id){
   let p=players.find(x=>x.id===id);if(!p)return;
-  modal(`<h2>Profil de ${esc(p.riot_name)}</h2><p>Visible par tous les membres de la ligue.</p><form id="profileForm"><div class="fields"><div class="field"><label for="pfName">Pseudo Riot</label><input id="pfName" name="riot_name" required value="${esc(p.riot_name)}"></div><div class="field"><label for="pfRank">Rang actuel</label><input id="pfRank" name="rank" value="${esc(p.rank||'')}" placeholder="Diamant 2"></div><div class="field"><label for="pfRole">Rôle</label><select id="pfRole" name="role">${['Dueliste','Initiateur','Contrôleur','Sentinelle','Flex'].map(r=>`<option ${p.role===r?'selected':''}>${r}</option>`).join('')}</select></div><div class="field"><label for="pfAvatar">Lien vers une image (facultatif)</label><input id="pfAvatar" name="avatar_url" type="url" value="${esc(p.avatar_url||'')}" placeholder="https://"></div></div><div class="actions"><button type="button" class="btn quiet" data-close>Annuler</button><button class="btn">Enregistrer le profil</button></div></form>`);
+  modal(`<h2>Profil de ${esc(p.riot_name)}</h2><p>Visible par tous les membres de la ligue.</p><form id="profileForm"><div class="fields"><div class="field"><label for="pfName">Pseudo Riot</label><input id="pfName" name="riot_name" maxlength="40" required value="${esc(p.riot_name)}"></div><div class="field"><label for="pfRank">Rang actuel</label><input id="pfRank" name="rank" maxlength="40" value="${esc(p.rank||'')}" placeholder="Diamant 2"></div><div class="field"><label for="pfRole">Rôle</label><select id="pfRole" name="role">${['Dueliste','Initiateur','Contrôleur','Sentinelle','Flex'].map(r=>`<option ${p.role===r?'selected':''}>${r}</option>`).join('')}</select></div><div class="field"><label for="pfAvatar">Lien vers une image (facultatif)</label><input id="pfAvatar" name="avatar_url" type="url" maxlength="500" value="${esc(p.avatar_url||'')}" placeholder="https://"></div></div><div class="actions"><button type="button" class="btn quiet" data-close>Annuler</button><button class="btn">Enregistrer le profil</button></div></form>`);
   $('profileForm').onsubmit=async e=>{e.preventDefault();let f=new FormData(e.target),upd={riot_name:f.get('riot_name').trim(),rank:f.get('rank').trim()||'Non classé',role:f.get('role'),avatar_url:f.get('avatar_url')||null};
     if(!upd.riot_name)return toast('Entre un pseudo.',true);
     if(mode==='cloud'){let {data,error}=await sb.from('profiles').update(upd).eq('id',id).select();if(error)return toast(error.message,true);if(!data?.length)return toast('Tu ne peux modifier que ton propre profil.',true)}
@@ -639,7 +660,7 @@ async function chooseGroup(){
   let gs=(members||[]).map(x=>x.groups).filter(Boolean);
   if(gs.length){currentGroup=gs[0];await loadCloud();subscribe();return}
   players=[];matches=[];render();
-  modal(`<h2>Rejoindre ou créer une ligue</h2><p>Entre le code d'un pote, ou crée ta ligue et partage le tien.</p><form id="joinForm"><div class="field"><label for="gfCode">Code d'invitation</label><input id="gfCode" name="code" placeholder="ABCD1234" autocapitalize="characters" autocomplete="off"></div><div class="actions" style="margin:12px 0 28px"><button class="btn">Rejoindre la ligue</button></div></form><form id="createForm"><div class="field"><label for="gfName">Nom de ta nouvelle ligue</label><input id="gfName" name="name"></div><div class="actions" style="margin-top:12px"><button type="button" class="btn quiet" data-close>Plus tard</button><button class="btn quiet">Créer la ligue</button></div></form>`);
+  modal(`<h2>Rejoindre ou créer une ligue</h2><p>Entre le code d'un pote, ou crée ta ligue et partage le tien.</p><form id="joinForm"><div class="field"><label for="gfCode">Code d'invitation</label><input id="gfCode" name="code" placeholder="ABCD1234" autocapitalize="characters" autocomplete="off"></div><div class="actions" style="margin:12px 0 28px"><button class="btn">Rejoindre la ligue</button></div></form><form id="createForm"><div class="field"><label for="gfName">Nom de ta nouvelle ligue</label><input id="gfName" name="name" maxlength="60"></div><div class="actions" style="margin-top:12px"><button type="button" class="btn quiet" data-close>Plus tard</button><button class="btn quiet">Créer la ligue</button></div></form>`);
   let enter=async g=>{currentGroup=g;closeModal();await loadCloud();subscribe();toast('Bienvenue dans la ligue !')};
   $('joinForm').onsubmit=async e=>{e.preventDefault();let code=$('gfCode').value.trim().toUpperCase();if(!code)return toast('Entre le code d\'invitation.',true);
     let {data,error}=await sb.rpc('join_group_by_code',{invite_code_input:code});if(error)return toast(error.message,true);await enter(data)};

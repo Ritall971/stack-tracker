@@ -22,6 +22,9 @@ GÉRER LA LIGUE (bouton Ligue)
 Notes :
 - Si tu avais déjà exécuté une ancienne version du fichier SQL, relance la nouvelle : elle remplace les règles d'accès sans effacer les données.
 - Un seul joueur ajoute le match avec ses stats. Les autres ouvrent ce match et cliquent sur Ajouter mes stats.
+- Les kills, les morts et l'ACS sont obligatoires. Un match compte 5 joueurs au maximum.
+- Si un match existe déjà à la même date sur la même map, le site prévient avant d'en créer un second.
+- Il faut 3 parties pour être MVP, ou moins tant que personne ne les a jouées.
 - Chacun ne peut saisir et modifier que ses propres stats, même le capitaine.
 - Tant qu'on n'est pas connecté, la page affiche des exemples enregistrés uniquement dans le navigateur.
 - Le mode partagé utilise Supabase Auth, Postgres, Row Level Security et Realtime.

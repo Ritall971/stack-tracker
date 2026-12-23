@@ -8,7 +8,7 @@ Le site qui dit qui carry vraiment le stack. Chaque joueur note ses stats Valora
 
 ## Ce qu'on peut faire
 
-- **Classement** : ACS moyen, K/D, victoires et headshots, avec le MVP en tête.
+- **Classement** : ACS moyen, K/D, victoires et headshots, avec le MVP en tête. Il faut 3 parties pour y prétendre, ou moins tant que personne ne les a jouées.
 - **Matchs** : l'historique des parties, avec les stats de chacun.
 - **Duel** : deux joueurs face à face, stat par stat.
 - **Ligue privée** : on y entre avec un code d'invitation, et seuls ses membres voient les stats.
@@ -22,7 +22,7 @@ Le site qui dit qui carry vraiment le stack. Chaque joueur note ses stats Valora
 2. Choisis ton pseudo. Ton email n'est jamais montré aux autres.
 3. Entre le code d'invitation d'un pote, ou crée ta propre ligue.
 
-Après une partie, **un seul joueur ajoute le match**. Les autres ouvrent ce match et cliquent sur **Ajouter mes stats**.
+Après une partie, **un seul joueur ajoute le match**. Les autres ouvrent ce match et cliquent sur **Ajouter mes stats**. Les kills, les morts et l'ACS sont obligatoires. Si un match existe déjà à la même date sur la même map, le site te prévient.
 
 > **ACS** (*Average Combat Score*) : le score de combat moyen par round. Il se trouve dans le tableau des scores, à la fin de la partie.
 

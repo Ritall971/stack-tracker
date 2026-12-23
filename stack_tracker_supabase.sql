@@ -56,6 +56,34 @@ create index if not exists matches_group_date_idx on public.matches(group_id,pla
 create index if not exists match_stats_match_idx on public.match_stats(match_id);
 create index if not exists group_members_user_idx on public.group_members(user_id);
 
+-- Limites de saisie. « not valid » : les lignes déjà enregistrées ne bloquent pas l'installation, les nouvelles sont contrôlées.
+-- La date accepte un jour d'avance, car la base est à l'heure UTC.
+alter table public.profiles drop constraint if exists profiles_name_limits;
+alter table public.profiles add constraint profiles_name_limits check (char_length(btrim(riot_name)) between 1 and 40) not valid;
+alter table public.profiles drop constraint if exists profiles_texts_limits;
+alter table public.profiles add constraint profiles_texts_limits check (char_length(rank)<=40 and char_length(role)<=40 and char_length(avatar_url)<=500) not valid;
+alter table public.groups drop constraint if exists groups_name_limits;
+alter table public.groups add constraint groups_name_limits check (char_length(btrim(name)) between 1 and 60) not valid;
+alter table public.matches drop constraint if exists matches_texts_limits;
+alter table public.matches add constraint matches_texts_limits check (char_length(btrim(map)) between 1 and 30 and char_length(note)<=200) not valid;
+alter table public.matches drop constraint if exists matches_date_limits;
+alter table public.matches add constraint matches_date_limits check (played_at between date '2020-06-01' and current_date+1) not valid;
+alter table public.match_stats drop constraint if exists match_stats_max_limits;
+alter table public.match_stats add constraint match_stats_max_limits check (kills<=100 and deaths<=100 and assists<=100 and acs<=1000 and clutches<=30 and char_length(agent)<=30) not valid;
+
+-- Cinq joueurs maximum par match. Le verrou évite que deux joueurs prennent la dernière place en même temps.
+create or replace function public.limit_match_players()
+returns trigger language plpgsql security definer set search_path=public
+as $$
+begin
+  perform 1 from public.matches where id=new.match_id for update;
+  if (select count(*) from public.match_stats where match_id=new.match_id and player_id<>new.player_id)>=5 then raise exception 'Ce match compte déjà 5 joueurs.'; end if;
+  return new;
+end; $$;
+revoke all on function public.limit_match_players() from public;
+drop trigger if exists match_players_limit on public.match_stats;
+create trigger match_players_limit before insert or update of match_id on public.match_stats for each row execute function public.limit_match_players();
+
 alter table public.profiles enable row level security;
 alter table public.groups enable row level security;
 alter table public.group_members enable row level security;
