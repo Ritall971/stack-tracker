@@ -2,7 +2,7 @@ STACK TRACKER
 
 POUR LES JOUEURS
 1) Ouvre le site et clique sur Connexion, puis Créer un compte (note bien ton mot de passe).
-2) Entre le code d'invitation de la ligue et clique sur Rejoindre.
+2) Choisis ton pseudo, puis entre le code d'invitation de la ligue et clique sur Rejoindre la ligue.
 3) Complète ton profil dans l'onglet Joueurs.
 
 INSTALLATION (à faire une seule fois par l'organisateur de la ligue)

@@ -586,14 +586,27 @@ $('accountBtn').onclick=()=>{
     if(action==='signup'&&!res.data.session){closeModal();return toast('Compte créé. Confirme ton email, puis connecte-toi.')}
     user=res.data.user;closeModal();await afterAuth()};
 };
+let hasProfile=false;
 async function afterAuth(){
   mode='cloud';$('connection').textContent='';$('accountBtn').textContent='Mon compte';
   let {data:profile,error}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();
   if(error){user=null;$('accountBtn').textContent='Connexion';$('connection').textContent='Ligue injoignable';demoLoad();return toast('Ligue injoignable : '+error.message,true)}
-  if(!profile){let ins=await sb.from('profiles').insert({id:user.id,riot_name:user.email.split('@')[0],rank:'Non classé',role:'Flex'});if(ins.error)return toast(ins.error.message,true)}
+  hasProfile=!!profile;
   await chooseGroup();
 }
+// Première connexion : le joueur choisit son pseudo, son email n'est jamais montré aux autres.
+function askName(){
+  players=[];matches=[];render();
+  modal(`<h2>Ton pseudo</h2><p>C'est le nom que tes potes verront dans la ligue. Tu pourras le changer dans ton profil.</p><form id="nameForm"><div class="field"><label for="nmName">Pseudo Riot</label><input id="nmName" maxlength="40" required autocomplete="nickname"></div><div class="actions"><button class="btn" id="nameSave">Continuer</button></div></form>`);
+  $('nameForm').onsubmit=async e=>{
+    e.preventDefault();let name=$('nmName').value.trim();if(!name)return toast('Entre un pseudo.',true);
+    let btn=$('nameSave');btn.disabled=true;
+    try{let {error}=await sb.from('profiles').insert({id:user.id,riot_name:name,rank:'Non classé',role:'Flex'});if(error)return toast(error.message,true);hasProfile=true;closeModal();await chooseGroup()}
+    catch{toast('Connexion impossible. Réessaie.',true)}finally{btn.disabled=false}
+  };
+}
 async function chooseGroup(){
+  if(!hasProfile)return askName();
   let {data:members,error}=await sb.from('group_members').select('group_id,groups(id,name,invite_code,owner_id)').eq('user_id',user.id);if(error)return toast(error.message,true);
   let gs=(members||[]).map(x=>x.groups).filter(Boolean);
   if(gs.length){currentGroup=gs[0];await loadCloud();subscribe();return}
