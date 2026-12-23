@@ -1,0 +1,14 @@
+# Stack Tracker : direction de design
+
+**But** : après une session, les potes ouvrent le site pour voir qui a carry et se chambrer.
+
+**Approche retenue** : la bande alignée comme à la sélection des agents, hauteur proportionnelle à l'ACS moyen.
+Écartées : peaufiner l'ancien tableau de bord (reste anonyme) ; un journal de matchs en premier (le classement passe après).
+
+**Règles**
+- Une couleur fixe par joueur, partout (classement, matchs, duel).
+- Vert = victoire, rouge = défaite, jaune = MVP. Jamais en décoration.
+- Fond bleu pétrole #123540, texte blanc cassé #F1EEE3, police Archivo (largeur variable).
+- Texte de 14 px minimum. Navigation en bas sur téléphone.
+- L'ajout d'un match s'ouvre à part et la saisie n'est jamais perdue.
+- Les données et le schéma Supabase ne changent pas.
