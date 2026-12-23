@@ -11,4 +11,5 @@
 - Ambiance e-sport : fond nuit #0D1124, couleurs vives des joueurs en dégradé, angles coupés, titres penchés en Saira (largeur variable).
 - Texte de 14 px minimum. Navigation en bas sur téléphone.
 - L'ajout d'un match s'ouvre à part et la saisie n'est jamais perdue.
+- Le mouvement montre un changement (entrée, dépassement, nouveau MVP, duel) et disparaît si l'appareil demande moins d'animations.
 - Les données et le schéma Supabase ne changent pas.
