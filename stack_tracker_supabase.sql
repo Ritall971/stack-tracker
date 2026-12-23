@@ -62,6 +62,11 @@ alter table public.group_members enable row level security;
 alter table public.matches enable row level security;
 alter table public.match_stats enable row level security;
 
+-- Droits d'accès via l'API : uniquement pour les comptes connectés ; les policies ci-dessous filtrent ensuite les lignes.
+grant select, insert, update on public.profiles, public.groups to authenticated;
+grant select, insert on public.group_members to authenticated;
+grant select, insert, update, delete on public.matches, public.match_stats to authenticated;
+
 -- Helpers RLS en SECURITY DEFINER pour éviter les récursions entre policies.
 create or replace function public.is_group_member(gid uuid)
 returns boolean language sql stable security definer set search_path=public
