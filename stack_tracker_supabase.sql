@@ -207,17 +207,20 @@ create policy "matches delete manager" on public.matches for delete to authentic
 
 drop policy if exists "stats read group members" on public.match_stats;
 create policy "stats read group members" on public.match_stats for select to authenticated using (exists(select 1 from public.matches m where m.id=match_id and public.is_group_member(m.group_id)));
--- Stats écrites par l'auteur du match ou le capitaine, uniquement pour des membres de la ligue.
+-- Stats : chaque joueur n'écrit que les siennes, dans les matchs de ses ligues. Même le capitaine ne touche pas à celles des autres.
 drop policy if exists "stats insert group members" on public.match_stats;
 drop policy if exists "stats insert match creator" on public.match_stats;
 drop policy if exists "stats insert manager" on public.match_stats;
-create policy "stats insert manager" on public.match_stats for insert to authenticated with check (public.can_manage_match(match_id) and public.is_match_player(match_id,player_id));
 drop policy if exists "stats update match creator" on public.match_stats;
 drop policy if exists "stats update manager" on public.match_stats;
-create policy "stats update manager" on public.match_stats for update to authenticated using (public.can_manage_match(match_id)) with check (public.can_manage_match(match_id) and public.is_match_player(match_id,player_id));
 drop policy if exists "stats delete match creator" on public.match_stats;
 drop policy if exists "stats delete manager" on public.match_stats;
-create policy "stats delete manager" on public.match_stats for delete to authenticated using (public.can_manage_match(match_id));
+drop policy if exists "stats insert self" on public.match_stats;
+drop policy if exists "stats update self" on public.match_stats;
+drop policy if exists "stats delete self" on public.match_stats;
+create policy "stats insert self" on public.match_stats for insert to authenticated with check (player_id=auth.uid() and public.is_match_player(match_id,auth.uid()));
+create policy "stats update self" on public.match_stats for update to authenticated using (player_id=auth.uid() and public.is_match_player(match_id,auth.uid())) with check (player_id=auth.uid() and public.is_match_player(match_id,auth.uid()));
+create policy "stats delete self" on public.match_stats for delete to authenticated using (player_id=auth.uid() and public.is_match_player(match_id,auth.uid()));
 
 -- Active le flux Realtime pour l'historique et les membres.
 do $$ begin

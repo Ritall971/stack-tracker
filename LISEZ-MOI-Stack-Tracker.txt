@@ -17,11 +17,12 @@ INSTALLATION (à faire une seule fois par l'organisateur de la ligue)
 GÉRER LA LIGUE (bouton Ligue)
 - Tout le monde peut copier le code d'invitation. Un joueur peut quitter la ligue : ses stats y restent.
 - Le capitaine peut renommer la ligue, changer le code, retirer un joueur (le code change alors aussi), nommer un autre capitaine et supprimer la ligue.
-- Un match peut être modifié ou supprimé par le joueur qui l'a ajouté et par le capitaine.
+- Le résultat, la map, la date et la note d'un match peuvent être modifiés par le joueur qui l'a ajouté et par le capitaine. Eux seuls peuvent supprimer le match, avec toutes ses stats.
 
 Notes :
 - Si tu avais déjà exécuté une ancienne version du fichier SQL, relance la nouvelle : elle remplace les règles d'accès sans effacer les données.
-- Pour enregistrer un match, coche les joueurs présents : seuls ceux-là reçoivent des stats.
+- Un seul joueur ajoute le match avec ses stats. Les autres ouvrent ce match et cliquent sur Ajouter mes stats.
+- Chacun ne peut saisir et modifier que ses propres stats, même le capitaine.
 - Tant qu'on n'est pas connecté, la page affiche des exemples enregistrés uniquement dans le navigateur.
 - Le mode partagé utilise Supabase Auth, Postgres, Row Level Security et Realtime.
 - Les stats sont saisies manuellement. Ce n'est pas une intégration Riot officielle et aucune donnée Riot n'est récupérée automatiquement.

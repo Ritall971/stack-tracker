@@ -208,8 +208,8 @@ input:focus,select:focus{border-color:var(--bone);outline:0}
 .btn{transition:transform .12s,background .15s}
 .btn.danger{background:var(--loss)}
 .btn.danger:hover{background:#ff8292}
-.manage{display:flex;gap:22px;padding-top:16px}
-.manage .danger{color:var(--loss)}
+.manage{display:flex;flex-wrap:wrap;gap:4px 22px;padding-top:16px}
+.link.danger{color:var(--loss)}
 
 .box h3{font-size:18px;font-weight:800;margin:28px 0 4px}
 .members{list-style:none;margin:0;padding:0}
@@ -317,7 +317,7 @@ tbody tr:hover{background:#ffffff0d}
 <div class="back hidden" id="matchBack"><div class="box large" role="dialog" aria-modal="true" aria-labelledby="matchTitle">
   <h2 id="matchTitle">Ajouter un match</h2>
   <form id="matchForm">
-    <div class="fields">
+    <div class="fields" id="matchInfo">
       <fieldset class="field"><legend>Résultat</legend><div class="split">
         <label><input type="radio" name="won" value="true" checked><span>Victoire</span></label>
         <label><input type="radio" name="won" value="false"><span>Défaite</span></label>
@@ -326,9 +326,9 @@ tbody tr:hover{background:#ffffff0d}
       <div class="field"><label for="playedAt">Date</label><input id="playedAt" type="date" required></div>
       <div class="field"><label for="matchNote">Note (facultatif)</label><input id="matchNote" placeholder="Ranked du soir"></div>
     </div>
-    <h3 class="present">Qui jouait ?</h3>
-    <div id="statRows"></div>
-    <div class="actions"><button type="button" class="btn quiet" data-close id="matchClose">Fermer</button><button class="btn" type="submit" id="matchSave">Enregistrer le match</button></div>
+    <div id="statPart"><h3 class="present" id="statTitle">Qui jouait ?</h3>
+    <div id="statRows"></div></div>
+    <div class="actions"><button type="button" class="link danger hidden" id="statsRemove" style="margin-right:auto">Retirer mes stats</button><button type="button" class="btn quiet" data-close id="matchClose">Fermer</button><button class="btn" type="submit" id="matchSave">Enregistrer le match</button></div>
   </form>
 </div></div>
 <div class="back hidden" id="modalBack"><div class="box" role="dialog" aria-modal="true" id="modalContent"></div></div>
@@ -369,7 +369,7 @@ function openLayer(id){if(!$('app').inert)lastFocus=document.activeElement;$('ap
 function closeLayers(){['matchBack','modalBack'].forEach(id=>$(id).classList.add('hidden'));$('app').inert=false;document.body.style.overflow='';lastFocus?.focus?.({preventScroll:true});playLineup()}
 function modal(html){$('modalContent').innerHTML=html;$('modalContent').setAttribute('aria-label',$('modalContent').querySelector('h2')?.textContent||'');openLayer('modalBack')}
 const closeModal=closeLayers;
-document.addEventListener('click',e=>{if(e.target.closest('[data-close]')||e.target.classList.contains('back'))closeLayers();else if(e.target.closest('[data-add]'))openMatchForm();else if(e.target.closest('[data-edit-match]'))editMatch(e.target.closest('[data-edit-match]').dataset.editMatch);else if(e.target.closest('[data-delete-match]'))askDeleteMatch(e.target.closest('[data-delete-match]').dataset.deleteMatch)});
+document.addEventListener('click',e=>{if(e.target.closest('[data-close]')||e.target.classList.contains('back'))closeLayers();else if(e.target.closest('[data-add]'))openMatchForm();else if(e.target.closest('[data-edit-match]'))editMatch(e.target.closest('[data-edit-match]').dataset.editMatch);else if(e.target.closest('[data-my-stats]'))editMyStats(e.target.closest('[data-my-stats]').dataset.myStats);else if(e.target.closest('[data-delete-match]'))askDeleteMatch(e.target.closest('[data-delete-match]').dataset.deleteMatch)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLayers()});
 
 /* Données */
@@ -387,10 +387,15 @@ const who=(id,name)=>`<span class="who" style="--c:${color(id)}"><i class="swatc
 const face=p=>p.avatar_url?`<img src="${esc(p.avatar_url)}" alt="" referrerpolicy="no-referrer">`:'';
 const nameOf=s=>players.find(p=>p.id===s.player_id)?.riot_name||s.player||'Ancien joueur';
 function board(m){let s=[...(m.stats||[])].sort((a,b)=>b.acs-a.acs);return s.length?`<div class="scroll"><table><thead><tr><th scope="col">Joueur</th><th scope="col" class="opt">Agent</th><th scope="col">K / D / A</th><th scope="col">ACS</th></tr></thead><tbody>${s.map(x=>`<tr><td>${who(x.player_id,nameOf(x))}</td><td class="opt">${esc(x.agent||'')}</td><td class="num">${Number(x.kills)} / ${Number(x.deaths)} / ${Number(x.assists)}</td><td class="num">${fr(x.acs)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="soft">Aucune stat enregistrée pour ce match.</p>'}
-// Mêmes règles que dans la base : un match se corrige par son auteur ou par le capitaine.
+// Mêmes règles que dans la base : un match se corrige par son auteur ou par le capitaine, les stats uniquement par leur joueur.
 const isCaptain=()=>!!user&&currentGroup?.owner_id===user.id;
 const canManage=m=>mode==='demo'||!!user&&(m.created_by===user.id||isCaptain());
-const manage=m=>canManage(m)?`<div class="manage"><button class="link" data-edit-match="${esc(m.id)}">Modifier</button><button class="link danger" data-delete-match="${esc(m.id)}">Supprimer</button></div>`:'';
+const myStats=m=>(m.stats||[]).some(s=>s.player_id===user?.id);
+const manage=m=>{
+  let id=esc(m.id),links=mode==='cloud'&&user?`<button class="link" data-my-stats="${id}">${myStats(m)?'Modifier mes stats':'Ajouter mes stats'}</button>`:'';
+  if(canManage(m))links+=`<button class="link" data-edit-match="${id}">Modifier le match</button><button class="link danger" data-delete-match="${id}">Supprimer</button>`;
+  return links&&`<div class="manage">${links}</div>`;
+};
 const verdict=m=>`<span class="verdict ${m.won?'':'l'}">${m.won?'Victoire':'Défaite'}</span>`;
 const caption=m=>`<strong>${esc(m.map)}</strong><small>${esc(day(m.played_at))}${m.note?`, ${esc(m.note)}`:''}</small>`;
 const emptyMatches='<div class="empty"><strong>Aucun match pour l\'instant</strong>Ajoute votre première partie pour lancer le classement.</div>';
@@ -485,32 +490,49 @@ $('cards').onclick=e=>{let id=e.target.closest('[data-edit]')?.dataset.edit;if(i
 
 /* Ajout d'un match : la saisie survit aux mises à jour en direct et à la fermeture de la fenêtre */
 let rowsKey='';
+// En ligne, chacun ne saisit que ses stats. En démo, il n'y a pas de comptes : tout est modifiable.
+const solo=()=>mode==='cloud';
+const rowPlayers=()=>solo()?players.filter(p=>p.id===user?.id):players;
 function renderStatRows(reset=false){
-  let key=JSON.stringify(players.map(p=>[p.id,p.riot_name]));if(!reset&&key===rowsKey)return;rowsKey=key;
+  let key=JSON.stringify([solo(),rowPlayers().map(p=>[p.id,p.riot_name])]);if(!reset&&key===rowsKey)return;rowsKey=key;
   let saved={};if(!reset)$('statRows').querySelectorAll('[data-stat]').forEach(i=>saved[i.dataset.player+'|'+i.dataset.stat]=i.type==='checkbox'?i.checked:i.value);
-  $('statRows').innerHTML=players.map(p=>{let id=esc(p.id),name=esc(p.riot_name),on=!!saved[p.id+'|present'],val=k=>esc(saved[p.id+'|'+k]??'');
-    return `<div class="row" style="--c:${color(p.id)}"><label><input type="checkbox" data-stat="present" data-player="${id}" ${on?'checked':''}><i class="swatch"></i>${name}</label><div class="stats ${on?'':'hidden'}"><label>Agent<input data-stat="agent" data-player="${id}" value="${val('agent')}" placeholder="Jett" aria-label="Agent de ${name}"></label>${STAT_FIELDS.map(([k,label,max])=>`<label>${label}<input type="number" inputmode="decimal" min="0" max="${max}" ${k==='headshots'?'step="0.01"':''} data-stat="${k}" data-player="${id}" value="${val(k)}" placeholder="0" aria-label="${label} de ${name}"></label>`).join('')}</div></div>`}).join('')||'<p class="soft">Aucun joueur dans la ligue.</p>';
+  $('statTitle').textContent=solo()?'Tes stats':'Qui jouait ?';
+  $('statRows').innerHTML=rowPlayers().map(p=>{let id=esc(p.id),name=esc(p.riot_name),on=solo()||!!saved[p.id+'|present'],val=k=>esc(saved[p.id+'|'+k]??'');
+    return `<div class="row" style="--c:${color(p.id)}"><label class="${solo()?'hidden':''}"><input type="checkbox" data-stat="present" data-player="${id}" ${on?'checked':''}><i class="swatch"></i>${name}</label><div class="stats ${on?'':'hidden'}"><label>Agent<input data-stat="agent" data-player="${id}" value="${val('agent')}" placeholder="Jett" aria-label="Agent de ${name}"></label>${STAT_FIELDS.map(([k,label,max])=>`<label>${label}<input type="number" inputmode="decimal" min="0" max="${max}" ${k==='headshots'?'step="0.01"':''} data-stat="${k}" data-player="${id}" value="${val(k)}" placeholder="0" aria-label="${label} de ${name}"></label>`).join('')}</div></div>`}).join('')||'<p class="soft">Aucun joueur dans la ligue.</p>';
 }
 $('statRows').onchange=e=>{if(e.target.dataset.stat==='present')toggleRow(e.target)};
 function toggleRow(box){let s=box.closest('.row').querySelector('.stats');s.classList.toggle('hidden',!box.checked);s.querySelectorAll('input').forEach(i=>i.disabled=!box.checked)}
 const today=()=>{let d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 const field=(id,k)=>[...$('statRows').querySelectorAll(`[data-stat="${k}"]`)].find(i=>i.dataset.player===id);
-let editing=null,draft=null; // editing : match en cours de correction ; draft : nouveau match laissé en plan
-function readForm(){return {won:new FormData($('matchForm')).get('won')==='true',map:$('map').value,played_at:$('playedAt').value,note:$('matchNote').value,stats:players.filter(p=>field(p.id,'present')?.checked).map(p=>Object.fromEntries([['player_id',p.id],['agent',field(p.id,'agent').value],...STAT_FIELDS.map(([k])=>[k,field(p.id,k).value])]))}}
+let editing=null,part='all',draft=null; // editing : match ouvert ; part : 'all', 'info' (le match) ou 'stats' (les miennes) ; draft : nouveau match laissé en plan
+function readForm(){return {won:new FormData($('matchForm')).get('won')==='true',map:$('map').value,played_at:$('playedAt').value,note:$('matchNote').value,stats:rowPlayers().filter(p=>field(p.id,'present')?.checked).map(p=>Object.fromEntries([['player_id',p.id],['agent',field(p.id,'agent').value],...STAT_FIELDS.map(([k])=>[k,field(p.id,k).value])]))}}
 function fillForm(m){
   $('matchForm').querySelector(`[name=won][value=${m.won}]`).checked=true;
   if(![...$('map').options].some(o=>o.value===m.map))$('map').add(new Option(m.map));
   $('map').value=m.map;$('playedAt').value=m.played_at;$('matchNote').value=m.note||'';renderStatRows(true);
   (m.stats||[]).forEach(s=>{let box=field(s.player_id,'present');if(!box)return;box.checked=true;toggleRow(box);['agent',...STAT_FIELDS.map(f=>f[0])].forEach(k=>field(s.player_id,k).value=s[k]??'')});
 }
-function setEditing(id){editing=id;$('matchTitle').textContent=id?'Modifier le match':'Ajouter un match';$('matchSave').textContent=id?'Enregistrer les modifications':'Enregistrer le match';$('matchClose').textContent=id?'Annuler':'Fermer'}
+function setEditing(id,what='all'){
+  editing=id;part=what;let mine=what==='stats',had=mine&&myStats(findMatch(id));
+  $('matchTitle').textContent=mine?'Mes stats':id?'Modifier le match':'Ajouter un match';
+  $('matchSave').textContent=mine?'Enregistrer mes stats':id?'Enregistrer les modifications':'Enregistrer le match';
+  $('matchClose').textContent=id?'Annuler':'Fermer';
+  $('matchInfo').classList.toggle('hidden',mine);$('statPart').classList.toggle('hidden',what==='info');$('statsRemove').classList.toggle('hidden',!had);
+}
+function resetForm(){setEditing(null);fillForm(draft||{won:true,map:'Ascent',played_at:today()})}
 function openMatchForm(){
   if(mode==='cloud'&&!user)return $('accountBtn').click();if(mode==='cloud'&&!currentGroup)return chooseGroup();
-  if(editing){setEditing(null);fillForm(draft||{won:true,map:'Ascent',played_at:today()})}
+  if(editing)resetForm();
   openLayer('matchBack');
 }
 const findMatch=id=>matches.find(m=>String(m.id)===id);
-function editMatch(id){let m=findMatch(id);if(!m||!canManage(m))return;if(!editing)draft=readForm();setEditing(id);fillForm(m);openLayer('matchBack')}
+function openEdit(m,what){if(!editing)draft=readForm();setEditing(String(m.id),what);fillForm(m);openLayer('matchBack')}
+function editMatch(id){let m=findMatch(id);if(m&&canManage(m))openEdit(m,solo()?'info':'all')}
+function editMyStats(id){
+  let m=findMatch(id);if(!m||!solo()||!user)return;
+  if(!myStats(m)&&(m.stats||[]).length>=5)return toast('Ce match compte déjà 5 joueurs.',true);
+  openEdit(m,'stats');$('statTitle').textContent=`${m.won?'Victoire':'Défaite'} sur ${m.map}, ${day(m.played_at)}`;
+}
 const refused='Seuls le joueur qui a ajouté ce match et le capitaine peuvent le changer.';
 async function saveCloudMatch(info,stats){
   if(!editing){
@@ -519,11 +541,9 @@ async function saveCloudMatch(info,stats){
     if(res.error){await sb.from('matches').delete().eq('id',data.id);return res.error.message}
     return;
   }
-  let {data,error}=await sb.from('matches').update(info).eq('id',editing).select();if(error)return error.message;if(!data?.length)return refused;
-  let up=await sb.from('match_stats').upsert(stats.map(s=>({...s,match_id:editing})),{onConflict:'match_id,player_id'});if(up.error)return up.error.message;
-  // Ne retire que les joueurs décochés : les stats d'un ancien membre, absent du formulaire, sont gardées.
-  let absent=players.map(p=>p.id).filter(id=>!stats.some(s=>s.player_id===id));
-  if(absent.length){let del=await sb.from('match_stats').delete().eq('match_id',editing).in('player_id',absent);if(del.error)return del.error.message}
+  if(part==='info'){let {data,error}=await sb.from('matches').update(info).eq('id',editing).select();return error?error.message:data?.length?undefined:refused}
+  let {error}=await sb.from('match_stats').upsert(stats.map(s=>({...s,match_id:editing})),{onConflict:'match_id,player_id'});
+  if(error)return error.code==='42501'?"Ce match n'est plus dans ta ligue.":error.message;
 }
 function saveDemoMatch(info,stats){
   stats=stats.map(s=>({...s,player:players.find(p=>p.id===s.player_id)?.riot_name}));
@@ -533,19 +553,27 @@ function saveDemoMatch(info,stats){
 $('matchForm').onsubmit=async e=>{
   e.preventDefault();
   let {stats,...info}=readForm();info.note=info.note.trim();
-  if(!stats.length)return toast('Coche au moins un joueur présent.',true);
+  if(part!=='info'&&!stats.length)return toast('Coche au moins un joueur présent.',true);
   if(stats.length>5)return toast('Une équipe Valorant compte 5 joueurs maximum.',true);
   stats=stats.map(s=>({...s,agent:s.agent.trim(),...Object.fromEntries(STAT_FIELDS.map(([k])=>[k,Number(s[k]||0)]))}));
-  let wasEdit=!!editing;$('matchSave').disabled=true;
+  let wasEdit=!!editing,done=part==='stats'?'Tes stats sont enregistrées.':'Match modifié.';$('matchSave').disabled=true;
   try{
     if(mode==='cloud'){let problem=await saveCloudMatch(info,stats);if(problem)return toast(problem,true);await loadCloud()}else saveDemoMatch(info,stats);
   }finally{$('matchSave').disabled=false}
-  if(wasEdit){setEditing(null);fillForm(draft||{won:true,map:'Ascent',played_at:today()});closeLayers();toast('Match modifié.');return}
+  if(wasEdit){resetForm();closeLayers();toast(done);return}
   draft=null;$('matchNote').value='';renderStatRows(true);closeLayers();setView('home');toast('Match enregistré. GG !');
+};
+$('statsRemove').onclick=async e=>{
+  e.target.disabled=true;
+  try{
+    let {data,error}=await sb.from('match_stats').delete().eq('match_id',editing).eq('player_id',user.id).select();
+    if(error||!data?.length)return toast(error?.message||'Tes stats ne sont plus dans ce match.',true);
+    await loadCloud();resetForm();closeLayers();toast('Tes stats sont retirées de ce match.');
+  }finally{e.target.disabled=false}
 };
 function askDeleteMatch(id){
   let m=findMatch(id);if(!m||!canManage(m))return;
-  modal(`<h2>Supprimer ce match ?</h2><p>${m.won?'Victoire':'Défaite'} sur ${esc(m.map)}, ${esc(day(m.played_at))}. Ses stats seront retirées du classement. C'est définitif.</p><div class="actions"><button class="btn quiet" data-close>Garder le match</button><button class="btn danger" id="confirmDelete">Supprimer le match</button></div>`);
+  modal(`<h2>Supprimer ce match ?</h2><p>${m.won?'Victoire':'Défaite'} sur ${esc(m.map)}, ${esc(day(m.played_at))}. Les stats de tous les joueurs seront retirées du classement. C'est définitif.</p><div class="actions"><button class="btn quiet" data-close>Garder le match</button><button class="btn danger" id="confirmDelete">Supprimer le match</button></div>`);
   $('confirmDelete').onclick=async e=>{
     e.target.disabled=true;
     if(mode==='cloud'){let {data,error}=await sb.from('matches').delete().eq('id',m.id).select();if(error||!data?.length){e.target.disabled=false;return toast(error?.message||refused,true)}}
