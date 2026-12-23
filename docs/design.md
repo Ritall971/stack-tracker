@@ -7,8 +7,8 @@
 
 **Règles**
 - Une couleur fixe par joueur, partout (classement, matchs, duel).
-- Vert = victoire, rouge = défaite, jaune = MVP. Jamais en décoration.
-- Fond bleu pétrole #123540, texte blanc cassé #F1EEE3, police Archivo (largeur variable).
+- Vert = victoire, rouge = défaite, jaune = MVP et action principale.
+- Ambiance e-sport : fond nuit #0D1124, couleurs vives des joueurs en dégradé, angles coupés, titres penchés en Saira (largeur variable).
 - Texte de 14 px minimum. Navigation en bas sur téléphone.
 - L'ajout d'un match s'ouvre à part et la saisie n'est jamais perdue.
 - Les données et le schéma Supabase ne changent pas.
