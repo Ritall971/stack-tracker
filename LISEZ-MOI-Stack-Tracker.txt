@@ -5,7 +5,7 @@ POUR LES JOUEURS
 2) Entre le code d'invitation de la ligue et clique sur Rejoindre.
 3) Complète ton profil dans l'onglet Joueurs.
 
-INSTALLATION (déjà faite pour cette ligue, à refaire seulement pour un autre projet Supabase)
+INSTALLATION (à faire une seule fois par l'organisateur de la ligue)
 
 1) Crée un projet gratuit sur https://supabase.com/ et attends qu'il soit prêt.
 2) Dans Supabase > SQL Editor > New query, colle le contenu de stack_tracker_supabase.sql puis clique Run.
@@ -21,4 +21,4 @@ Notes :
 - Le mode partagé utilise Supabase Auth, Postgres, Row Level Security et Realtime.
 - Les stats sont saisies manuellement. Ce n'est pas une intégration Riot officielle et aucune donnée Riot n'est récupérée automatiquement.
 - Pour publier le site sur Internet, héberge le fichier HTML sur un hébergeur statique (Netlify, Vercel, GitHub Pages...). Le fichier SQL ne doit pas être publié comme page web.
-- La confirmation d'email est désactivée. Pour l'imposer, configure d'abord un service SMTP dans Supabase.
+- Désactive la confirmation d'email dans Supabase (Authentication > Sign In / Providers), sauf si tu as configuré un service SMTP : sinon les joueurs risquent de ne pas recevoir leur lien.
